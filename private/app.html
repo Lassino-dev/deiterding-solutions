@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deine Apps · Deiterding Solutions</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#070D19">
+<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/css/style.css">
+<link rel="stylesheet" href="/assets/css/portal.css">
+</head>
+<body class="portal">
+<div class="orbs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="grain" aria-hidden="true"></div>
+
+<div class="dash">
+  <header class="dash__top">
+    <a class="logo" href="/app">
+      <svg class="logo__mark" width="48" height="32" viewBox="0 0 120 80" aria-hidden="true">
+        <defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#39E0FF"/><stop offset="35%" stop-color="#3B82F6"/><stop offset="68%" stop-color="#A855F7"/><stop offset="100%" stop-color="#FF6AD5"/></linearGradient></defs>
+        <rect width="120" height="80" rx="40" fill="url(#g)"/>
+        <path fill-rule="evenodd" fill="#0A1324" d="M60,8 C72,20 86,12 96,22 C106,32 106,48 96,58 C86,68 72,60 60,72 C48,60 34,68 24,58 C14,48 14,32 24,22 C34,12 48,20 60,8 Z M60,22 C63,33 67,37 78,40 C67,43 63,47 60,58 C57,47 53,43 42,40 C53,37 57,33 60,22 Z"/>
+      </svg>
+      <span class="logo__text"><span class="logo__name">DEITERDING</span><span class="logo__sub">SOLUTIONS</span></span>
+    </a>
+    <div class="dash__user">
+      <span id="who"></span>
+      <div class="dash__avatar" id="avatar" aria-hidden="true"></div>
+      <button class="btn btn--glass btn--sm" id="logout" type="button">Abmelden</button>
+    </div>
+  </header>
+
+  <section class="dash__hello">
+    <h1 id="hello">Hallo 👋</h1>
+    <p id="hello-sub">Hier sind deine Apps.</p>
+  </section>
+
+  <nav class="tabs" role="tablist" id="tabs" hidden>
+    <button role="tab" aria-selected="true" data-tab="apps">Apps</button>
+    <button role="tab" aria-selected="false" data-tab="messages">Nachrichten <span class="badge" id="unread" hidden></span></button>
+    <button role="tab" aria-selected="false" data-tab="people">Personen</button>
+    <button role="tab" aria-selected="false" data-tab="manage">Apps verwalten</button>
+  </nav>
+
+  <section data-panel="apps">
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section data-panel="messages" hidden>
+    <div class="panel"><h2>Kontaktanfragen</h2><div id="messages"></div></div>
+  </section>
+
+  <section data-panel="people" hidden>
+    <div class="panel">
+      <h2>Person einladen</h2>
+      <p class="help">Du bekommst einen Einladungslink (7 Tage gültig). Den schickst du der Person – sie verbindet damit ihre Authenticator-App.</p>
+      <form class="row-form" id="invite">
+        <label>Anzeigename<input name="displayName" placeholder="z. B. Max" required maxlength="60"></label>
+        <label>Login-Name<input name="name" placeholder="z. B. max" required maxlength="40" pattern="[a-zA-Z0-9._\-]{2,40}"></label>
+        <label>Rolle<select name="role"><option value="user">Nutzer</option><option value="admin">Admin</option></select></label>
+        <button class="btn btn--grad" type="submit" style="width:auto">Einladen</button>
+      </form>
+      <div class="link-box" id="linkbox">
+        <strong>Einladungslink für <span id="link-for"></span>:</strong>
+        <code id="link"></code>
+        <button class="mini" type="button" id="copy">Link kopieren</button>
+      </div>
+    </div>
+    <div class="panel"><h2>Alle Personen</h2><div class="scroll-x"><table class="list" id="people"></table></div></div>
+  </section>
+
+  <section data-panel="manage" hidden>
+    <div class="panel">
+      <h2>App hinzufügen oder ändern</h2>
+      <p class="help">Interne Apps liegen im Projekt unter <code>apps/&lt;kürzel&gt;/</code> und sind nur nach dem Login erreichbar. Externe Apps sind einfach Links. Gleiches Kürzel = bestehende App überschreiben.</p>
+      <form class="row-form" id="appform">
+        <label style="flex:0 0 70px">Icon<input name="icon" value="✨" maxlength="8"></label>
+        <label>Kürzel<input name="slug" placeholder="z. B. kalender" required maxlength="40"></label>
+        <label>Name<input name="name" placeholder="z. B. Kalender" required maxlength="60"></label>
+        <label style="flex:2 1 220px">Beschreibung<input name="description" maxlength="200"></label>
+        <label style="flex:2 1 220px">Adresse<input name="url" placeholder="leer = /apps/kürzel/ oder https://…"></label>
+        <label style="flex:0 0 80px">Reihenf.<input name="sort" type="number" value="100"></label>
+        <label class="check"><input type="checkbox" name="everyone"> Für alle</label>
+        <button class="btn btn--grad" type="submit" style="width:auto">Speichern</button>
+      </form>
+    </div>
+    <div class="panel"><h2>Apps &amp; Freigaben</h2><div class="scroll-x"><table class="list" id="applist"></table></div></div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<script src="/assets/js/app.js"></script>
+</body>
+</html>

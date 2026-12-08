@@ -1,4 +1,9 @@
 User-agent: *
 Allow: /
+Disallow: /login
+Disallow: /einrichten
+Disallow: /app
+Disallow: /apps/
+Disallow: /api/
 
 Sitemap: https://deiterding-solutions.de/sitemap.xml

@@ -1,14 +1,460 @@
-// Leitet http:// und www.* auf https://deiterding-solutions.de um, alles andere sind die statischen Dateien.
+// Deiterding Solutions – ein Worker für alles:
+//   /                 One-Pager (statisch, öffentlich)
+//   /login            Anmeldung mit Name + Authenticator-Code
+//   /einrichten#…     Einmal-Link: Authenticator-App verbinden
+//   /app              Dashboard mit den eigenen Apps (+ Verwaltung für Admins)   → nur angemeldet
+//   /apps/<slug>/…    Die einzelnen Apps (Ordner apps/)                            → nur angemeldet + freigegeben
+//   /api/…            JSON-API
+import qrcode from "qrcode-generator";
+import {
+  json, redirect, getCookie, randomToken, sha256, ipHash, readJson, HttpError,
+  newTotpSecret, verifyTotp, isLimited, countHit, clearHits,
+} from "./lib.js";
+
+const HOST = "deiterding-solutions.de";
+const COOKIE = "ds_session";
+const DAY = 86400000;
+const SESSION_DAYS = 365;          // angemeldet bleiben: ein Jahr (verlängert sich bei Nutzung)
+const SETUP_DAYS = 7;              // Einrichtungs-Links gelten 7 Tage
+const LOGIN_WINDOW = 15 * 60000;   // Fehlversuche zählen 15 Minuten
+const TOPICS = ["projekt", "hilfe", "erstgespraech", "sonstiges"];
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const isWww = url.hostname === "www.deiterding-solutions.de";
-    const isHttp = url.protocol === "http:" && url.hostname.endsWith("deiterding-solutions.de");
+
+    // http:// und www.* → https://deiterding-solutions.de
+    const isWww = url.hostname === `www.${HOST}`;
+    // (lokal mit "npm run dev" ist DEV gesetzt – dort gibt es kein https)
+    const isHttp = !env.DEV && url.protocol === "http:" && url.hostname.endsWith(HOST);
     if (isWww || isHttp) {
-      url.hostname = "deiterding-solutions.de";
+      url.hostname = HOST;
       url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
-    return env.ASSETS.fetch(request);
+
+    let res;
+    try {
+      res = await route(request, env, url);
+    } catch (err) {
+      if (err instanceof HttpError) res = json({ error: err.message }, err.status);
+      else {
+        console.error(err);
+        res = json({ error: "Da ist etwas schiefgelaufen. Bitte später erneut versuchen." }, 500);
+      }
+    }
+    return withSecurityHeaders(res, url);
   },
 };
+
+// ---------------------------------------------------------------------------------------------
+// Routing
+// ---------------------------------------------------------------------------------------------
+
+async function route(request, env, url) {
+  const path = url.pathname;
+
+  if (path.startsWith("/api/")) return api(request, env, url);
+
+  // Interne Dateien nie direkt ausliefern
+  if (path === "/private" || path.startsWith("/private/")) return notFound(env, url);
+
+  if (path === "/app" || path === "/app/") {
+    const user = await currentUser(request, env);
+    if (!user) return redirect("/login");
+    return env.ASSETS.fetch(new Request(new URL("/private/app", url), { headers: request.headers }));
+  }
+
+  if (path === "/apps" || path.startsWith("/apps/")) {
+    const user = await currentUser(request, env);
+    if (!user) return redirect(`/login?weiter=${encodeURIComponent(path)}`);
+    const slug = path.split("/")[2];
+    if (!slug || !(await canOpen(env, user, slug))) return redirect("/app");
+    return env.ASSETS.fetch(request);
+  }
+
+  if (path === "/login" || path === "/login/") {
+    if (await currentUser(request, env)) return redirect("/app");
+  }
+
+  return env.ASSETS.fetch(request);
+}
+
+function notFound(env, url) {
+  return env.ASSETS.fetch(new Request(new URL("/__nicht-vorhanden__", url)));
+}
+
+async function api(request, env, url) {
+  const path = url.pathname;
+  const method = request.method;
+
+  // Schutz gegen Cross-Site-Anfragen: Schreibende Anfragen nur von der eigenen Seite
+  if (method !== "GET" && method !== "HEAD") {
+    const origin = request.headers.get("origin");
+    if (origin !== url.origin) throw new HttpError(403, "Nicht erlaubt.");
+  }
+
+  if (path === "/api/contact" && method === "POST") return contact(request, env);
+  if (path === "/api/login" && method === "POST") return login(request, env);
+  if (path === "/api/logout" && method === "POST") return logout(request, env);
+  if (path === "/api/setup/start" && method === "POST") return setupStart(request, env);
+  if (path === "/api/setup/finish" && method === "POST") return setupFinish(request, env);
+
+  const user = await currentUser(request, env);
+  if (!user) throw new HttpError(401, "Bitte anmelden.");
+
+  if (path === "/api/me" && method === "GET") return me(env, user);
+
+  if (path.startsWith("/api/admin/")) {
+    if (user.role !== "admin") throw new HttpError(403, "Nur für Admins.");
+    return admin(request, env, url, user);
+  }
+
+  throw new HttpError(404, "Nicht gefunden.");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sitzungen
+// ---------------------------------------------------------------------------------------------
+
+async function currentUser(request, env) {
+  if (request.__user !== undefined) return request.__user;
+  let user = null;
+  const token = getCookie(request, COOKIE);
+  if (token && token.length >= 40) {
+    const idHash = await sha256(token);
+    const row = await env.DB.prepare(
+      `SELECT u.id, u.name, u.display_name, u.role, s.last_seen, s.id_hash
+         FROM sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.id_hash = ? AND s.expires_at > ?`
+    ).bind(idHash, Date.now()).first();
+    if (row) {
+      user = row;
+      // Höchstens einmal am Tag: "zuletzt gesehen" aktualisieren und Laufzeit verlängern
+      if (Date.now() - row.last_seen > DAY) {
+        await env.DB.prepare("UPDATE sessions SET last_seen = ?, expires_at = ? WHERE id_hash = ?")
+          .bind(Date.now(), Date.now() + SESSION_DAYS * DAY, idHash).run();
+      }
+    }
+  }
+  try { request.__user = user; } catch {}
+  return user;
+}
+
+async function createSession(env, request, userId) {
+  const token = randomToken(32);
+  const now = Date.now();
+  await env.DB.prepare(
+    "INSERT INTO sessions (id_hash, user_id, created_at, last_seen, expires_at, device) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(await sha256(token), userId, now, now, now + SESSION_DAYS * DAY, deviceName(request)).run();
+  return sessionCookie(token, SESSION_DAYS * 86400);
+}
+
+function sessionCookie(value, maxAge) {
+  return `${COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+}
+
+function deviceName(request) {
+  const ua = request.headers.get("user-agent") || "";
+  const os = /iPhone|iPad/.test(ua) ? "iPhone/iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows"
+    : /Mac OS/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "Unbekannt";
+  const br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome"
+    : /Safari\//.test(ua) ? "Safari" : "Browser";
+  return `${br} · ${os}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Login, Logout, Einrichtung
+// ---------------------------------------------------------------------------------------------
+
+const normName = (n) => String(n || "").trim().toLowerCase().slice(0, 40);
+
+async function login(request, env) {
+  const body = await readJson(request);
+  const name = normName(body.name);
+  const code = String(body.code || "").replace(/\s/g, "");
+  const ipKey = `login-ip:${await ipHash(request)}`;
+  const userKey = `login-user:${name}`;
+
+  if ((await isLimited(env.DB, userKey, 5, LOGIN_WINDOW)) || (await isLimited(env.DB, ipKey, 20, LOGIN_WINDOW))) {
+    throw new HttpError(429, "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.");
+  }
+
+  const user = name
+    ? await env.DB.prepare("SELECT id, totp_secret, totp_last_step FROM users WHERE name = ?").bind(name).first()
+    : null;
+  const step = user?.totp_secret ? await verifyTotp(user.totp_secret, code, user.totp_last_step) : null;
+
+  if (step === null) {
+    await countHit(env.DB, userKey, LOGIN_WINDOW);
+    await countHit(env.DB, ipKey, LOGIN_WINDOW);
+    throw new HttpError(401, "Name oder Code stimmt nicht.");
+  }
+
+  await env.DB.prepare("UPDATE users SET totp_last_step = ?, last_login = ? WHERE id = ?").bind(step, Date.now(), user.id).run();
+  await clearHits(env.DB, userKey);
+  const cookie = await createSession(env, request, user.id);
+  const next = typeof body.next === "string" && /^\/apps\/[\w-]+/.test(body.next) ? body.next : "/app";
+  return json({ ok: true, next }, 200, { "set-cookie": cookie });
+}
+
+async function logout(request, env) {
+  const token = getCookie(request, COOKIE);
+  if (token) await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?").bind(await sha256(token)).run();
+  return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+}
+
+async function setupRow(request, env, body) {
+  const ipKey = `setup-ip:${await ipHash(request)}`;
+  if (await isLimited(env.DB, ipKey, 20, LOGIN_WINDOW)) throw new HttpError(429, "Zu viele Versuche. Bitte später erneut versuchen.");
+  const token = String(body.token || "");
+  const row = token.length >= 30
+    ? await env.DB.prepare(
+        `SELECT t.token_hash, t.pending_secret, u.id AS user_id, u.name, u.display_name
+           FROM setup_tokens t JOIN users u ON u.id = t.user_id
+          WHERE t.token_hash = ? AND t.expires_at > ?`
+      ).bind(await sha256(token), Date.now()).first()
+    : null;
+  if (!row) {
+    await countHit(env.DB, ipKey, LOGIN_WINDOW);
+    throw new HttpError(404, "Dieser Einrichtungs-Link ist ungültig oder abgelaufen. Bitte frag Lasse nach einem neuen.");
+  }
+  return row;
+}
+
+async function setupStart(request, env) {
+  const row = await setupRow(request, env, await readJson(request));
+  let secret = row.pending_secret;
+  if (!secret) {
+    secret = newTotpSecret();
+    await env.DB.prepare("UPDATE setup_tokens SET pending_secret = ? WHERE token_hash = ?").bind(secret, row.token_hash).run();
+  }
+  const issuer = "Deiterding Solutions";
+  const otpauth = `otpauth://totp/${encodeURIComponent(`${issuer}:${row.name}`)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
+  const qr = qrcode(0, "M");
+  qr.addData(otpauth);
+  qr.make();
+  return json({ name: row.name, displayName: row.display_name, secret, otpauth, qr: qr.createSvgTag({ cellSize: 6, margin: 3, scalable: true }) });
+}
+
+async function setupFinish(request, env) {
+  const body = await readJson(request);
+  const row = await setupRow(request, env, body);
+  if (!row.pending_secret) throw new HttpError(400, "Bitte die Seite neu laden.");
+  const step = await verifyTotp(row.pending_secret, String(body.code || "").replace(/\s/g, ""), 0);
+  if (step === null) {
+    await countHit(env.DB, `setup-ip:${await ipHash(request)}`, LOGIN_WINDOW);
+    throw new HttpError(400, "Der Code passt nicht. Prüf, ob die Uhrzeit am Handy stimmt, und versuch den nächsten Code.");
+  }
+  await env.DB.batch([
+    env.DB.prepare("UPDATE users SET totp_secret = ?, totp_last_step = ?, last_login = ? WHERE id = ?")
+      .bind(row.pending_secret, step, Date.now(), row.user_id),
+    env.DB.prepare("DELETE FROM setup_tokens WHERE user_id = ?").bind(row.user_id),
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(row.user_id),
+  ]);
+  const cookie = await createSession(env, request, row.user_id);
+  return json({ ok: true, next: "/app" }, 200, { "set-cookie": cookie });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Dashboard-Daten
+// ---------------------------------------------------------------------------------------------
+
+async function appsFor(env, user) {
+  const q = user.role === "admin"
+    ? env.DB.prepare("SELECT * FROM apps ORDER BY sort, name")
+    : env.DB.prepare(
+        `SELECT * FROM apps WHERE everyone = 1
+            OR slug IN (SELECT slug FROM app_access WHERE user_id = ?)
+          ORDER BY sort, name`
+      ).bind(user.id);
+  return (await q.all()).results;
+}
+
+async function canOpen(env, user, slug) {
+  const app = await env.DB.prepare("SELECT slug, everyone FROM apps WHERE slug = ?").bind(slug).first();
+  if (!app) return false;
+  if (user.role === "admin" || app.everyone) return true;
+  return !!(await env.DB.prepare("SELECT 1 FROM app_access WHERE slug = ? AND user_id = ?").bind(slug, user.id).first());
+}
+
+async function me(env, user) {
+  const apps = await appsFor(env, user);
+  const unread = user.role === "admin"
+    ? (await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE is_read = 0").first()).n
+    : 0;
+  return json({
+    user: { name: user.name, displayName: user.display_name, role: user.role },
+    apps: apps.map(({ slug, name, description, icon, url }) => ({ slug, name, description, icon, url })),
+    unread,
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Kontaktformular
+// ---------------------------------------------------------------------------------------------
+
+async function contact(request, env) {
+  const b = await readJson(request);
+  // Honeypot-Feld (für Menschen unsichtbar) und Mindest-Ausfüllzeit: Bots bekommen ein stilles "ok"
+  if (b.website || Date.now() - Number(b.t || 0) < 2500) return json({ ok: true });
+
+  const name = String(b.name || "").trim().slice(0, 100);
+  const email = String(b.email || "").trim().slice(0, 200);
+  const topic = TOPICS.includes(b.topic) ? b.topic : "sonstiges";
+  const message = String(b.message || "").trim().slice(0, 5000);
+  const lang = b.lang === "en" ? "en" : "de";
+  if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || message.length < 5) {
+    throw new HttpError(400, lang === "en" ? "Please fill in name, email and message." : "Bitte Name, E-Mail und Nachricht ausfüllen.");
+  }
+
+  const key = `contact:${await ipHash(request)}`;
+  if (await isLimited(env.DB, key, 5, 3600000)) {
+    throw new HttpError(429, lang === "en" ? "Too many messages. Please try again later or send an email." : "Zu viele Nachrichten. Bitte später erneut versuchen oder direkt eine E-Mail schreiben.");
+  }
+  await countHit(env.DB, key, 3600000);
+  await env.DB.prepare("INSERT INTO messages (name, email, topic, message, lang, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(name, email, topic, message, lang, Date.now()).run();
+  return json({ ok: true });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Verwaltung (nur Admin)
+// ---------------------------------------------------------------------------------------------
+
+async function newSetupLink(env, url, userId) {
+  const token = randomToken(32);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM setup_tokens WHERE user_id = ?").bind(userId),
+    env.DB.prepare("INSERT INTO setup_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)")
+      .bind(await sha256(token), userId, Date.now() + SETUP_DAYS * DAY),
+  ]);
+  return `${url.origin}/einrichten#${token}`;
+}
+
+async function admin(request, env, url, me) {
+  const path = url.pathname.slice("/api/admin".length);
+  const DB = env.DB;
+
+  if (path === "/overview" && request.method === "GET") {
+    const [users, apps, access, messages, sessions] = await Promise.all([
+      DB.prepare(`SELECT id, name, display_name, role, created_at, last_login, totp_secret IS NOT NULL AS ready,
+                         (SELECT MAX(expires_at) FROM setup_tokens t WHERE t.user_id = users.id) AS setup_expires
+                    FROM users ORDER BY role = 'admin' DESC, display_name`).all(),
+      DB.prepare("SELECT * FROM apps ORDER BY sort, name").all(),
+      DB.prepare("SELECT slug, user_id FROM app_access").all(),
+      DB.prepare("SELECT * FROM messages ORDER BY created_at DESC LIMIT 200").all(),
+      DB.prepare("SELECT user_id, device, last_seen, created_at FROM sessions WHERE expires_at > ? ORDER BY last_seen DESC").bind(Date.now()).all(),
+    ]);
+    return json({ users: users.results, apps: apps.results, access: access.results, messages: messages.results, sessions: sessions.results });
+  }
+
+  if (request.method !== "POST") throw new HttpError(404, "Nicht gefunden.");
+  const b = await readJson(request);
+  const id = Number(b.id);
+
+  switch (path) {
+    case "/users": {
+      const name = normName(b.name).replace(/[^a-z0-9._-]/g, "");
+      const display = String(b.displayName || b.name || "").trim().slice(0, 60);
+      if (name.length < 2 || !display) throw new HttpError(400, "Name fehlt (mind. 2 Zeichen, nur a–z, 0–9, . _ -).");
+      if (await DB.prepare("SELECT 1 FROM users WHERE name = ?").bind(name).first()) throw new HttpError(409, "Diesen Login-Namen gibt es schon.");
+      const role = b.role === "admin" ? "admin" : "user";
+      const r = await DB.prepare("INSERT INTO users (name, display_name, role, created_at) VALUES (?, ?, ?, ?)")
+        .bind(name, display, role, Date.now()).run();
+      return json({ ok: true, setupUrl: await newSetupLink(env, url, r.meta.last_row_id) });
+    }
+    case "/users/reset": {
+      if (!(await DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(id).first())) throw new HttpError(404, "Unbekannt.");
+      if (id === me.id) throw new HttpError(400, "Den eigenen Zugang bitte nicht zurücksetzen – sonst sperrst du dich aus.");
+      await DB.batch([
+        DB.prepare("UPDATE users SET totp_secret = NULL, totp_last_step = 0 WHERE id = ?").bind(id),
+        DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
+      ]);
+      return json({ ok: true, setupUrl: await newSetupLink(env, url, id) });
+    }
+    case "/users/logout": {
+      await DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id).run();
+      return json({ ok: true });
+    }
+    case "/users/delete": {
+      if (id === me.id) throw new HttpError(400, "Du kannst dich nicht selbst löschen.");
+      await DB.batch([
+        DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
+        DB.prepare("DELETE FROM setup_tokens WHERE user_id = ?").bind(id),
+        DB.prepare("DELETE FROM app_access WHERE user_id = ?").bind(id),
+        DB.prepare("DELETE FROM users WHERE id = ?").bind(id),
+      ]);
+      return json({ ok: true });
+    }
+    case "/apps": {
+      const slug = String(b.slug || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
+      const name = String(b.name || "").trim().slice(0, 60);
+      const urlField = String(b.url || "").trim() || `/apps/${slug}/`;
+      if (!slug || !name) throw new HttpError(400, "Kürzel und Name sind Pflicht.");
+      if (!/^\/apps\/[a-z0-9-]+\//.test(urlField) && !/^https:\/\//.test(urlField)) throw new HttpError(400, "Adresse muss mit /apps/… oder https:// beginnen.");
+      await DB.prepare(
+        `INSERT INTO apps (slug, name, description, icon, url, everyone, sort) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(slug) DO UPDATE SET name = excluded.name, description = excluded.description, icon = excluded.icon,
+           url = excluded.url, everyone = excluded.everyone, sort = excluded.sort`
+      ).bind(slug, name, String(b.description || "").slice(0, 200), String(b.icon || "✨").slice(0, 8), urlField,
+        b.everyone ? 1 : 0, Number.isFinite(Number(b.sort)) ? Number(b.sort) : 100).run();
+      return json({ ok: true });
+    }
+    case "/apps/delete": {
+      await DB.batch([
+        DB.prepare("DELETE FROM app_access WHERE slug = ?").bind(String(b.slug)),
+        DB.prepare("DELETE FROM apps WHERE slug = ?").bind(String(b.slug)),
+      ]);
+      return json({ ok: true });
+    }
+    case "/access": {
+      const q = b.allow
+        ? DB.prepare("INSERT OR IGNORE INTO app_access (slug, user_id) VALUES (?, ?)")
+        : DB.prepare("DELETE FROM app_access WHERE slug = ? AND user_id = ?");
+      await q.bind(String(b.slug), Number(b.userId)).run();
+      return json({ ok: true });
+    }
+    case "/messages/read": {
+      await DB.prepare("UPDATE messages SET is_read = ? WHERE id = ?").bind(b.read ? 1 : 0, id).run();
+      return json({ ok: true });
+    }
+    case "/messages/delete": {
+      await DB.prepare("DELETE FROM messages WHERE id = ?").bind(id).run();
+      return json({ ok: true });
+    }
+  }
+  throw new HttpError(404, "Nicht gefunden.");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sicherheits-Header
+// ---------------------------------------------------------------------------------------------
+
+function withSecurityHeaders(res, url) {
+  const r = new Response(res.body, res);
+  const h = r.headers;
+  const path = url.pathname;
+  const isApp = path.startsWith("/apps/");
+  const isPrivate = isApp || path.startsWith("/app") || path.startsWith("/api/") || path.startsWith("/einrichten") || path.startsWith("/login");
+
+  h.set("X-Content-Type-Options", "nosniff");
+  h.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  h.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+  h.set("Cross-Origin-Opener-Policy", "same-origin");
+  if (url.protocol === "https:") h.set("Strict-Transport-Security", "max-age=31536000");
+
+  // Apps dürfen Inline-Skripte nutzen (bequemer zum Basteln), die Hauptseite und der Login nicht.
+  h.set(
+    "Content-Security-Policy",
+    isApp
+      ? "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+      : "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+  );
+  if (!isApp) h.set("X-Frame-Options", "DENY");
+  if (isPrivate) {
+    h.set("Cache-Control", "no-store");
+    h.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  return r;
+}

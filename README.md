@@ -1,87 +1,77 @@
-# Deiterding Solutions – Website
+# Deiterding Solutions – Website & Spielwiese
 
-Statische Website für [deiterding-solutions.de](https://deiterding-solutions.de), gehostet als
-Cloudflare Worker mit Static Assets (Worker-Name `deiterding-solutions`). Der Quellcode liegt
-weiterhin auf GitHub. DNS der Domain liegt bei Cloudflare, registriert ist sie bei INWX,
-E-Mail läuft über Zoho (MX/SPF-Einträge in der Cloudflare-DNS-Zone nicht löschen).
+[deiterding-solutions.de](https://deiterding-solutions.de) läuft als **ein Cloudflare Worker** (Name
+`deiterding-solutions`) mit Static Assets und einer D1-Datenbank (`deiterding-db`).
+DNS liegt bei Cloudflare, die Domain ist bei INWX registriert, E-Mail läuft über Zoho
+(MX/SPF/DKIM/DMARC-Einträge in der Cloudflare-Zone nicht löschen).
 
-**Cloudflare-Extras bleiben aus:** Web Analytics, Bot Fight Mode, Rocket Loader, Email Obfuscation
-und Zaraz würden Skripte einbinden oder Cookies setzen und damit das Grundprinzip unten brechen.
+| Adresse            | Was                                                              | Zugang                    |
+|--------------------|------------------------------------------------------------------|---------------------------|
+| `/`                | One-Pager (DE/EN), Kontaktformular                               | öffentlich                |
+| `/login`           | Anmeldung: Login-Name + 6-stelliger Code aus Authenticator-App   | öffentlich                |
+| `/einrichten#…`    | Einmal-Link zum Verbinden der Authenticator-App (7 Tage gültig) | per Einladung             |
+| `/app`             | Dashboard mit App-Kacheln, für Admins + Verwaltung               | angemeldet                |
+| `/apps/<kürzel>/`  | Die einzelnen Apps (Ordner `apps/`)                              | angemeldet + freigegeben  |
+| `/impressum`, `/datenschutz` | Rechtstexte                                            | öffentlich                |
 
-## Grundprinzip
+## Grundprinzip Datenschutz
 
-Die Seite lädt **ausschließlich Dateien von der eigenen Domain**. Keine Cookies, kein Tracking, keine
-externen Schriften, keine Embeds, kein Consent-Tool. Genau deshalb ist kein Cookie-Banner nötig
-(§ 25 TDDDG greift nur bei Zugriffen auf die Endeinrichtung, die hier nicht stattfinden).
+Die öffentliche Seite lädt **ausschließlich Dateien von der eigenen Domain**: keine externen Schriften,
+Skripte, Embeds oder Tracker, keine Cookies. Nur der Login-Bereich setzt ein technisch notwendiges
+Sitzungs-Cookie (`ds_session`). Deshalb braucht es keinen Cookie-Banner.
 
-**Diese Eigenschaft muss bei jeder Änderung erhalten bleiben.** Sobald etwas Externes eingebunden
-wird – Google Fonts per CDN, ein YouTube-Video, eine Google-Map, ein Chat-Widget, ein
-Analyse-Werkzeug – ändert sich die Rechtslage und es braucht einen Cookie-Banner sowie eine
-angepasste Datenschutzerklärung.
+**Diese Eigenschaft muss bei jeder Änderung erhalten bleiben.** Wer etwas Externes einbindet
+(Google Fonts, YouTube, Maps, Analytics, Chat-Widget …), muss die Datenschutzerklärung anpassen und
+braucht ggf. einen Cookie-Banner. Cloudflare-Extras wie Web Analytics, Bot Fight Mode, Rocket Loader,
+Email Obfuscation oder Zaraz bleiben aus.
 
-Prüfen lässt sich das jederzeit: Browser öffnen, F12 → Reiter „Netzwerk" → Seite neu laden.
-Es dürfen nur Einträge mit der eigenen Domain auftauchen.
+## Sicherheit des Logins
+
+- Kein Passwort: Anmeldung mit zeitbasierten Einmalcodes (TOTP, RFC 6238), die sich alle 30 s ändern.
+  Jeder Code funktioniert genau einmal.
+- Zugänge gibt es nur per Einladung (Admin → „Personen“ → Einladen → Link verschicken).
+- Nach 5 Fehlversuchen pro Name bzw. 20 pro IP ist für 15 Minuten Schluss.
+- Sitzungen: zufälliges 256-Bit-Token im Cookie (`HttpOnly`, `Secure`, `SameSite=Lax`), in der
+  Datenbank nur als SHA-256-Hash. Gültig 1 Jahr, verlängert sich bei Nutzung. Admin kann jede Person
+  „überall abmelden“ oder ihr einen neuen Einladungslink geben (alter Zugang wird ungültig).
+- Schreibende API-Anfragen nur von der eigenen Seite (Origin-Prüfung), strenge Content-Security-Policy,
+  `/private/`, `/apps/`, Quellcode und Migrationen sind nicht öffentlich abrufbar.
 
 ## Aufbau
 
 ```
-index.html            Startseite (alle Abschnitte auf einer Seite)
-impressum.html        Pflichtangaben nach § 5 DDG
-datenschutz.html      Informationen nach Art. 13 DSGVO
-wrangler.jsonc        Cloudflare-Konfiguration (Worker, Domains)
-src/worker.js         Leitet www.* auf die Hauptdomain um, liefert sonst die Dateien aus
-.assetsignore         Dateien, die Cloudflare nicht ausliefern darf (README, Konfiguration …)
-robots.txt            Freigabe für Suchmaschinen + Verweis auf die Sitemap
-sitemap.xml           Seitenverzeichnis für Suchmaschinen
-assets/css/style.css  Komplettes Stylesheet inkl. Design-Tokens
-assets/fonts/         Inter und Montserrat als woff2 (SIL OFL), lokal ausgeliefert
-assets/img/           Favicon (SVG) und Vorschaubild für Social Media
+index.html, impressum.html, datenschutz.html, 404.html   öffentliche Seiten
+login.html, einrichten.html                              Anmeldung / Einrichtung
+private/app.html                                         Dashboard (nur über /app nach Login)
+apps/<kürzel>/                                           Apps hinter dem Login
+assets/css/style.css, assets/css/portal.css              Styles (Brand-Tokens oben in style.css)
+assets/js/site.js, portal.js, app.js                     Startseite, Login, Dashboard
+src/worker.js, src/lib.js                                Routing, API, Login, Sicherheit
+migrations/                                              Datenbank-Schema (D1)
+wrangler.jsonc, .assetsignore                            Cloudflare-Konfiguration
 ```
 
-## Offene Platzhalter
+## Neue App hinzufügen
 
-Vor dem Livegang müssen die mit `PLATZHALTER` markierten Stellen ersetzt werden. Alle finden:
+1. Ordner `apps/<kürzel>/` mit `index.html` anlegen (Inline-Skripte sind dort erlaubt).
+2. `npm run deploy`
+3. Im Dashboard → „Apps verwalten“: Kürzel, Name, Icon eintragen, „Für alle“ anhaken oder einzelne
+   Personen freigeben. Externe Apps (z. B. andere Worker) einfach mit `https://…` als Adresse eintragen.
 
-```bash
-grep -rniE "PLATZHALTER|\+49XXXXXXXXXX" --include="*.html" .
-```
-
-Betroffen sind Straße, Hausnummer, Postleitzahl und Telefonnummer in `impressum.html`,
-`datenschutz.html` und im Kontaktbereich von `index.html`. Im Impressum steht außerdem ein
-gelb markierter Hinweiskasten, der nach dem Ausfüllen gelöscht werden muss.
-
-## Design
-
-Farben und Typografie folgen dem Brand-Sheet:
-
-| Rolle        | Wert      |
-|--------------|-----------|
-| Carbon Black | `#0A0A0B` |
-| Blue Black   | `#0A1324` |
-| Obsidian     | `#11203A` |
-| Soft Ice     | `#D8E2EC` |
-| Weiß         | `#FFFFFF` |
-
-Überschriften in Montserrat, Fließtext in Inter. Die Farbwerte liegen als CSS-Variablen
-am Anfang von `assets/css/style.css` und sind dort zentral änderbar.
-
-## Lokale Vorschau
-
-Die Seite verwendet absolute Pfade (`/assets/...`) und muss deshalb über einen Webserver
-geöffnet werden, nicht per Doppelklick auf die HTML-Datei:
+## Entwickeln und veröffentlichen
 
 ```bash
 npm install
-npm run dev
+npm run db:migrate:local    # einmalig: lokale Datenbank anlegen
+npm run dev                 # http://127.0.0.1:8099
+npm run deploy              # geht sofort live
+npm run db:migrate          # neue Migrationen auf die Live-Datenbank anwenden
 ```
 
-Danach `http://localhost:8099` im Browser aufrufen.
+Code danach auf GitHub sichern: `git add . && git commit -m "…" && git push`.
 
-## Änderungen veröffentlichen
+## Design
 
-```bash
-npm run deploy                     # geht sofort live (wrangler deploy)
-git add . && git commit -m "…" && git push   # Quellcode auf GitHub sichern
-```
-
-Testadresse ohne eigene Domain: https://deiterding-solutions.orb-hq.workers.dev
+Carbon Black `#0A0A0B`, Blue Black `#0A1324`, Obsidian `#11203A`, Soft Ice `#D8E2EC`, Weiß, dazu der
+Logo-Verlauf `#39E0FF → #3B82F6 → #A855F7 → #FF6AD5` als Akzent. Überschriften Montserrat,
+Fließtext Inter (beide lokal ausgeliefert, SIL OFL).

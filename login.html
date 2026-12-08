@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Login · Deiterding Solutions</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#070D19">
+<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/css/style.css">
+<link rel="stylesheet" href="/assets/css/portal.css">
+</head>
+<body class="portal">
+<div class="orbs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="grain" aria-hidden="true"></div>
+
+<a class="auth__back" href="/">← deiterding-solutions.de</a>
+
+<main class="auth">
+  <div class="auth__card">
+    <div class="auth__logo">
+      <svg width="96" height="64" viewBox="0 0 120 80" aria-hidden="true">
+        <defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#39E0FF"/><stop offset="35%" stop-color="#3B82F6"/><stop offset="68%" stop-color="#A855F7"/><stop offset="100%" stop-color="#FF6AD5"/></linearGradient></defs>
+        <rect width="120" height="80" rx="40" fill="url(#g)"/>
+        <path fill-rule="evenodd" fill="#0A1324" d="M60,8 C72,20 86,12 96,22 C106,32 106,48 96,58 C86,68 72,60 60,72 C48,60 34,68 24,58 C14,48 14,32 24,22 C34,12 48,20 60,8 Z M60,22 C63,33 67,37 78,40 C67,43 63,47 60,58 C57,47 53,43 42,40 C53,37 57,33 60,22 Z"/>
+      </svg>
+    </div>
+    <h1>Willkommen zurück</h1>
+    <p class="auth__sub">Melde dich mit deinem Namen und dem Code aus deiner Authenticator-App an.</p>
+
+    <form id="login" novalidate>
+      <div>
+        <label for="name">Login-Name</label>
+        <input type="text" id="name" name="name" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div>
+        <label for="c0">6-stelliger Code</label>
+        <div class="code" data-code></div>
+      </div>
+      <p class="auth__msg" role="alert"></p>
+      <button class="btn btn--grad" type="submit">Anmelden</button>
+    </form>
+
+    <p class="auth__hint">Noch keinen Zugang? Den bekommst du nur per Einladung.<br>Frag einfach <a href="mailto:info@deiterding-solutions.de">Lasse</a>.</p>
+  </div>
+</main>
+
+<script src="/assets/js/portal.js"></script>
+</body>
+</html>

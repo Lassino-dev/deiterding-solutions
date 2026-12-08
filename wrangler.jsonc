@@ -1,22 +1,30 @@
 {
-  // Deiterding Solutions – statische Website als Cloudflare Worker mit Static Assets.
-  // Veröffentlichen: npm run deploy  (bzw. npx wrangler deploy)
+  // Deiterding Solutions – One-Pager + Login-Bereich ("Spielwiese") als ein Cloudflare Worker.
+  // Veröffentlichen: npm run deploy
   "name": "deiterding-solutions",
   "main": "src/worker.js",
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
 
-  // Die Website liegt direkt im Projektordner. Was nicht ausgeliefert werden darf
-  // (.git, README, Konfiguration …), steht in .assetsignore.
+  // Die Dateien liegen direkt im Projektordner. Was nicht ausgeliefert werden darf, steht in .assetsignore.
+  // Der Worker läuft vor JEDER Anfrage: Umleitungen, Login-Prüfung für /app und /apps/*, API, Sicherheits-Header.
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    // Der Worker läuft vor jeder Anfrage, damit www.* auf die Hauptdomain umleitet.
+    "not_found_handling": "404-page",
     "run_worker_first": true
   },
 
-  // Eigene Domain. Funktioniert erst, wenn die Zone deiterding-solutions.de bei Cloudflare aktiv ist.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "deiterding-db",
+      "database_id": "0725eb2c-0408-4bae-9717-1a8a21aed722",
+      "migrations_dir": "migrations"
+    }
+  ],
+
   "routes": [
     { "pattern": "deiterding-solutions.de", "custom_domain": true },
     { "pattern": "www.deiterding-solutions.de", "custom_domain": true }

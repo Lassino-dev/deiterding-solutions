@@ -10,3 +10,7 @@ desktop.ini
 # Cloudflare / npm
 node_modules/
 .wrangler/
+
+# Lokale Geheimnisse
+.dev.vars
+*.local.txt

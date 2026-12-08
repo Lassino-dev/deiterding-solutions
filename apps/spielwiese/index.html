@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spielwiese · Deiterding Solutions</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#070D19">
+<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/css/style.css">
+<link rel="stylesheet" href="/assets/css/portal.css">
+<style>
+  .play { position: relative; z-index: 1; max-width: 760px; margin: 0 auto; padding: 32px 24px 80px; }
+  .play a.back { color: var(--soft-ice); font-size: 14px; }
+  .play h1 { font-size: clamp(34px, 6vw, 56px); font-weight: 800; letter-spacing: -.03em; margin: 48px 0 12px; }
+  .play p { color: var(--soft-ice); font-size: 16.5px; line-height: 1.7; }
+  .counter { margin-top: 36px; display: flex; align-items: center; gap: 18px; }
+  .counter output { font: 800 64px var(--font-head); min-width: 2ch; }
+  .counter button { width: auto; }
+</style>
+</head>
+<body class="portal">
+<div class="orbs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="grain" aria-hidden="true"></div>
+<main class="play">
+  <a class="back" href="/app">← Zurück zu deinen Apps</a>
+  <h1 id="title">Spielwiese 🧪</h1>
+  <p>Das hier ist die erste App hinter dem Login. Jede weitere App bekommt einen eigenen Ordner unter <code>apps/</code> – und ist nur für die Personen erreichbar, die Lasse freigibt.</p>
+  <div class="counter">
+    <output id="n">0</output>
+    <button class="btn btn--grad" id="plus" type="button">+1</button>
+  </div>
+</main>
+<script>
+  // Inline-Skripte sind in Apps erlaubt (siehe Content-Security-Policy im Worker).
+  fetch('/api/me').then(r => r.json()).then(d => {
+    if (d.user) document.getElementById('title').textContent = 'Hi ' + d.user.displayName.split(' ')[0] + ' 🧪';
+  });
+  let n = 0;
+  document.getElementById('plus').onclick = () => document.getElementById('n').textContent = ++n;
+</script>
+</body>
+</html>

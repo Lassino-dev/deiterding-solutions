@@ -2,11 +2,15 @@
 .git
 .claude
 .wrangler
+.dev.vars
 node_modules
 src
+migrations
+tools
 .assetsignore
 .gitignore
 README.md
 wrangler.jsonc
 package.json
 package-lock.json
+*.local.txt

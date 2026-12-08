@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zugang einrichten · Deiterding Solutions</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#070D19">
+<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/css/style.css">
+<link rel="stylesheet" href="/assets/css/portal.css">
+</head>
+<body class="portal">
+<div class="orbs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="grain" aria-hidden="true"></div>
+
+<main class="auth">
+  <div class="auth__card auth__card--wide">
+    <div class="auth__logo">
+      <svg width="84" height="56" viewBox="0 0 120 80" aria-hidden="true">
+        <defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#39E0FF"/><stop offset="35%" stop-color="#3B82F6"/><stop offset="68%" stop-color="#A855F7"/><stop offset="100%" stop-color="#FF6AD5"/></linearGradient></defs>
+        <rect width="120" height="80" rx="40" fill="url(#g)"/>
+        <path fill-rule="evenodd" fill="#0A1324" d="M60,8 C72,20 86,12 96,22 C106,32 106,48 96,58 C86,68 72,60 60,72 C48,60 34,68 24,58 C14,48 14,32 24,22 C34,12 48,20 60,8 Z M60,22 C63,33 67,37 78,40 C67,43 63,47 60,58 C57,47 53,43 42,40 C53,37 57,33 60,22 Z"/>
+      </svg>
+    </div>
+    <h1 id="title">Zugang einrichten</h1>
+    <p class="auth__sub" id="sub">Einen Moment …</p>
+
+    <div id="setup" hidden>
+      <ol class="steps-mini">
+        <li><b>1</b><div><strong>Authenticator-App installieren</strong>, falls noch nicht vorhanden – z. B. Google Authenticator, Microsoft Authenticator oder die Passwort-App auf dem iPhone.</div></li>
+        <li><b>2</b><div><strong>QR-Code scannen.</strong> In der App auf „+“ bzw. „Konto hinzufügen“ tippen und den Code scannen.
+          <div class="qr" id="qr"></div>
+          <div class="secret">Scannen geht nicht? Diesen Schlüssel manuell eingeben:<br><code id="secret"></code><br><a class="applink" id="applink" href="#">Auf diesem Handy direkt in der App öffnen</a></div>
+        </div></li>
+        <li><b>3</b><div><strong>Code eingeben.</strong> Die App zeigt jetzt alle 30 Sekunden einen neuen 6-stelligen Code. Gib den aktuellen ein:</div></li>
+      </ol>
+      <form id="finish" novalidate>
+        <div class="code" data-code></div>
+        <p class="auth__msg" role="alert"></p>
+        <button class="btn btn--grad" type="submit">Zugang aktivieren</button>
+      </form>
+      <p class="auth__hint">Dein Login-Name lautet <strong id="loginname"></strong>.<br>Ab jetzt meldest du dich mit diesem Namen und dem aktuellen Code aus der App an.</p>
+    </div>
+
+    <p class="auth__msg" id="fail" role="alert"></p>
+  </div>
+</main>
+
+<script src="/assets/js/portal.js"></script>
+</body>
+</html>
