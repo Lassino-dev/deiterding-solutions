@@ -1,0 +1,12 @@
+﻿# Dateien, die Cloudflare NICHT als Teil der Website ausliefern soll
+.git
+.claude
+.wrangler
+node_modules
+src
+.assetsignore
+.gitignore
+README.md
+wrangler.jsonc
+package.json
+package-lock.json

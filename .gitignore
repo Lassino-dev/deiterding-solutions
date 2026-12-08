@@ -6,3 +6,7 @@ desktop.ini
 
 # Lokale Vorschau-Konfiguration (verweist auf einen temporaeren Pfad)
 .claude/
+
+# Cloudflare / npm
+node_modules/
+.wrangler/

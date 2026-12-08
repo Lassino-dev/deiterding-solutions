@@ -1,6 +1,12 @@
 # Deiterding Solutions – Website
 
-Statische Website für [deiterding-solutions.de](https://deiterding-solutions.de), gehostet über GitHub Pages.
+Statische Website für [deiterding-solutions.de](https://deiterding-solutions.de), gehostet als
+Cloudflare Worker mit Static Assets (Worker-Name `deiterding-solutions`). Der Quellcode liegt
+weiterhin auf GitHub. DNS der Domain liegt bei Cloudflare, registriert ist sie bei INWX,
+E-Mail läuft über Zoho (MX/SPF-Einträge in der Cloudflare-DNS-Zone nicht löschen).
+
+**Cloudflare-Extras bleiben aus:** Web Analytics, Bot Fight Mode, Rocket Loader, Email Obfuscation
+und Zaraz würden Skripte einbinden oder Cookies setzen und damit das Grundprinzip unten brechen.
 
 ## Grundprinzip
 
@@ -22,8 +28,9 @@ Es dürfen nur Einträge mit der eigenen Domain auftauchen.
 index.html            Startseite (alle Abschnitte auf einer Seite)
 impressum.html        Pflichtangaben nach § 5 DDG
 datenschutz.html      Informationen nach Art. 13 DSGVO
-CNAME                 Eigene Domain für GitHub Pages
-.nojekyll             Schaltet die Jekyll-Verarbeitung bei GitHub Pages ab
+wrangler.jsonc        Cloudflare-Konfiguration (Worker, Domains)
+src/worker.js         Leitet www.* auf die Hauptdomain um, liefert sonst die Dateien aus
+.assetsignore         Dateien, die Cloudflare nicht ausliefern darf (README, Konfiguration …)
 robots.txt            Freigabe für Suchmaschinen + Verweis auf die Sitemap
 sitemap.xml           Seitenverzeichnis für Suchmaschinen
 assets/css/style.css  Komplettes Stylesheet inkl. Design-Tokens
@@ -61,21 +68,20 @@ am Anfang von `assets/css/style.css` und sind dort zentral änderbar.
 ## Lokale Vorschau
 
 Die Seite verwendet absolute Pfade (`/assets/...`) und muss deshalb über einen Webserver
-geöffnet werden, nicht per Doppelklick auf die HTML-Datei. Mit installiertem Python genügt:
+geöffnet werden, nicht per Doppelklick auf die HTML-Datei:
 
 ```bash
-python -m http.server 8099
+npm install
+npm run dev
 ```
 
 Danach `http://localhost:8099` im Browser aufrufen.
 
 ## Änderungen veröffentlichen
 
-Jeder Push auf den Branch `main` wird von GitHub Pages automatisch veröffentlicht.
-Bis die Änderung sichtbar ist, vergehen in der Regel ein bis zwei Minuten.
-
 ```bash
-git add .
-git commit -m "Beschreibung der Änderung"
-git push
+npm run deploy                     # geht sofort live (wrangler deploy)
+git add . && git commit -m "…" && git push   # Quellcode auf GitHub sichern
 ```
+
+Testadresse ohne eigene Domain: https://deiterding-solutions.orb-hq.workers.dev
