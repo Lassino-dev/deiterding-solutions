@@ -27,9 +27,14 @@ Email Obfuscation oder Zaraz bleiben aus.
 
 ## Sicherheit des Logins
 
-- Kein Passwort: Anmeldung mit zeitbasierten Einmalcodes (TOTP, RFC 6238), die sich alle 30 s ändern.
-  Jeder Code funktioniert genau einmal.
-- Zugänge gibt es nur per Einladung (Admin → „Personen“ → Einladen → Link verschicken).
+- Zwei Anmeldearten, pro Person wählbar (Admin → „Personen“):
+  - **Einmal-Passwort** (einfach): z. B. `Tiger-Wolke-4821`, funktioniert genau einmal, verfällt
+    ungenutzt nach 14 Tagen, steht bis dahin im Dashboard zum Kopieren (inkl. fertigem WhatsApp-Text
+    mit Link `/login#u=<name>&p=<passwort>`, der die Felder vorausfüllt). Anmeldung hält 30 Tage ab
+    der letzten Nutzung. Danach: neues Passwort erstellen.
+  - **Authenticator-App** (sicherer): zeitbasierte Einmalcodes (TOTP, RFC 6238), die sich alle 30 s
+    ändern; jeder Code funktioniert genau einmal. Anmeldung hält 1 Jahr ab der letzten Nutzung.
+- Zugänge gibt es nur über den Admin, keine Selbst-Registrierung.
 - Nach 5 Fehlversuchen pro Name bzw. 20 pro IP ist für 15 Minuten Schluss.
 - Sitzungen: zufälliges 256-Bit-Token im Cookie (`HttpOnly`, `Secure`, `SameSite=Lax`), in der
   Datenbank nur als SHA-256-Hash. Gültig 1 Jahr, verlängert sich bei Nutzung. Admin kann jede Person

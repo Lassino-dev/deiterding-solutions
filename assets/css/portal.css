@@ -3,6 +3,9 @@
    Baut auf style.css auf (Schriften, Tokens, Buttons).
    ========================================================================== */
 
+/* "hidden" muss immer gewinnen, auch gegen display:flex/grid weiter unten */
+[hidden] { display: none !important; }
+
 .portal { min-height: 100vh; min-height: 100dvh; background: #070d19; color: var(--white); position: relative; overflow-x: hidden; }
 
 /* Animierter Farbverlauf im Hintergrund */
@@ -73,6 +76,20 @@
 .auth__hint a, .auth__back { color: var(--white); text-decoration: underline; text-underline-offset: 3px; }
 .auth__back { position: fixed; top: 22px; left: 24px; z-index: 2; font-size: 14px; text-decoration: none; opacity: .75; }
 .auth__back:hover { opacity: 1; color: var(--white); }
+
+/* Umschalter Passwort / App-Code */
+.switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 22px; border-radius: 14px; background: rgba(216, 226, 236, .06); border: 1px solid rgba(216, 226, 236, .12); }
+.switch button { border: 0; background: none; color: var(--soft-ice); font: 600 14px var(--font-head); padding: 11px 8px; border-radius: 10px; cursor: pointer; opacity: .75; }
+.switch button[aria-selected='true'] { background: rgba(216, 226, 236, .14); color: var(--white); opacity: 1; box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .6); }
+#password { font: 600 18px var(--font-body); letter-spacing: .02em; }
+
+/* Passwort-Anzeige im Dashboard */
+.pw { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pw code { font: 700 14px ui-monospace, Consolas, monospace; color: var(--white); background: rgba(168, 85, 247, .2); border: 1px solid rgba(168, 85, 247, .4); padding: 4px 9px; border-radius: 8px; }
+.pw small { font-size: 11.5px; opacity: .6; width: 100%; }
+.link-box p { margin: 6px 0 10px; color: var(--soft-ice); }
+.link-box .big { display: block; font: 800 24px var(--font-head); color: var(--white); letter-spacing: .02em; margin: 6px 0 12px; }
+.link-box pre { white-space: pre-wrap; font: 13px/1.6 var(--font-body); color: var(--soft-ice); background: rgba(0, 0, 0, .25); border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; }
 
 /* Einrichtung */
 .steps-mini { display: grid; gap: 22px; margin-bottom: 24px; }

@@ -26,22 +26,31 @@
       </svg>
     </div>
     <h1>Willkommen zurück</h1>
-    <p class="auth__sub">Melde dich mit deinem Namen und dem Code aus deiner Authenticator-App an.</p>
+    <p class="auth__sub" id="login-sub">Melde dich mit deinem Namen und deinem Passwort an.</p>
+
+    <div class="switch" role="tablist" aria-label="Anmeldeart">
+      <button type="button" role="tab" data-mode="password" aria-selected="true">🔑 Mit Passwort</button>
+      <button type="button" role="tab" data-mode="app" aria-selected="false">📱 Mit App-Code</button>
+    </div>
 
     <form id="login" novalidate>
       <div>
         <label for="name">Login-Name</label>
         <input type="text" id="name" name="name" autocomplete="username" autocapitalize="none" spellcheck="false" required>
       </div>
-      <div>
-        <label for="c0">6-stelliger Code</label>
+      <div data-for="password">
+        <label for="password">Passwort</label>
+        <input type="text" id="password" name="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="z. B. Tiger-Wolke-4821">
+      </div>
+      <div data-for="app" hidden>
+        <label for="c0">6-stelliger Code aus der App</label>
         <div class="code" data-code></div>
       </div>
       <p class="auth__msg" role="alert"></p>
       <button class="btn btn--grad" type="submit">Anmelden</button>
     </form>
 
-    <p class="auth__hint">Noch keinen Zugang? Den bekommst du nur per Einladung.<br>Frag einfach <a href="mailto:info@deiterding-solutions.de">Lasse</a>.</p>
+    <p class="auth__hint">Kein Passwort oder schon benutzt? Jedes Passwort klappt nur einmal.<br>Frag einfach <a href="mailto:info@deiterding-solutions.de">Lasse</a> nach einem neuen.</p>
   </div>
 </main>
 

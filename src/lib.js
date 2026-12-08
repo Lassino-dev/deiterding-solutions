@@ -119,6 +119,32 @@ export async function verifyTotp(secretB32, code, lastStep = 0) {
   return null;
 }
 
+// ---------- Einmal-Passwörter: leicht abzutippen, z. B. "Tiger-Wolke-4821" ----------
+
+const WORDS = (
+  "Apfel Anker Ballon Banane Berg Birne Blitz Blume Boot Brot Burg Dach Drache Eule Fahne Falke Feder Fels Fisch " +
+  "Flamme Fluss Frosch Fuchs Gabel Garten Geist Gipfel Glocke Gold Gurke Hafen Hammer Hase Herz Himmel Hirsch Honig " +
+  "Hund Insel Jacke Kaffee Kaktus Kamel Kanu Karte Katze Kerze Kiwi Koala Komet Krone Kugel Lampe Laser Leiter Limo " +
+  "Linse Lotse Luchs Mango Mantel Marmor Maus Melone Mond Motor Nebel Nudel Ofen Orgel Otter Palme Panda Papier " +
+  "Pinguin Pirat Pizza Planet Pudel Quelle Rabe Rakete Regen Ritter Robbe Roboter Rose Sattel Schaf Schiff Schnee " +
+  "Sonne Stern Sturm Tafel Tiger Tomate Turm Vogel Vulkan Wal Wald Welle Wolke Wolf Zebra Zelt Zitrone Zucker"
+).split(" ");
+
+const randomInt = (max) => crypto.getRandomValues(new Uint32Array(1))[0] % max;
+
+export function newPassword() {
+  let a = WORDS[randomInt(WORDS.length)], b;
+  do b = WORDS[randomInt(WORDS.length)]; while (b === a);
+  return `${a}-${b}-${1000 + randomInt(9000)}`;
+}
+
+// Groß-/Kleinschreibung, Leerzeichen und Bindestriche spielen beim Eintippen keine Rolle
+export const normPassword = (p) => String(p || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+export function samePassword(a, b) {
+  return sameString(normPassword(a), normPassword(b)) && normPassword(a).length > 0;
+}
+
 // ---------- Rate-Limits (feste Zeitfenster in D1) ----------
 
 export async function isLimited(db, key, limit, windowMs) {

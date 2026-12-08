@@ -53,18 +53,24 @@
 
   <section data-panel="people" hidden>
     <div class="panel">
-      <h2>Person einladen</h2>
-      <p class="help">Du bekommst einen Einladungslink (7 Tage gültig). Den schickst du der Person – sie verbindet damit ihre Authenticator-App.</p>
+      <h2>Person hinzufügen</h2>
+      <p class="help"><strong>Einmal-Passwort</strong> (am einfachsten): Du bekommst ein Passwort wie „Tiger-Wolke-4821“, das genau einmal funktioniert (14 Tage gültig). Danach bleibt die Person 30 Tage angemeldet – jede Nutzung verlängert das. <strong>Authenticator-App</strong>: sicherer, für Leute, die damit klarkommen.</p>
       <form class="row-form" id="invite">
-        <label>Anzeigename<input name="displayName" placeholder="z. B. Max" required maxlength="60"></label>
-        <label>Login-Name<input name="name" placeholder="z. B. max" required maxlength="40" pattern="[a-zA-Z0-9._\-]{2,40}"></label>
+        <label>Anzeigename<input name="displayName" placeholder="z. B. Leon" required maxlength="60"></label>
+        <label>Login-Name<input name="name" placeholder="z. B. leon" required maxlength="40" pattern="[a-zA-Z0-9._\-]{2,40}"></label>
+        <label>Anmeldung<select name="method"><option value="password">Einmal-Passwort</option><option value="app">Authenticator-App</option></select></label>
         <label>Rolle<select name="role"><option value="user">Nutzer</option><option value="admin">Admin</option></select></label>
-        <button class="btn btn--grad" type="submit" style="width:auto">Einladen</button>
+        <button class="btn btn--grad" type="submit" style="width:auto">Hinzufügen</button>
       </form>
       <div class="link-box" id="linkbox">
-        <strong>Einladungslink für <span id="link-for"></span>:</strong>
-        <code id="link"></code>
-        <button class="mini" type="button" id="copy">Link kopieren</button>
+        <strong id="box-title"></strong>
+        <span class="big" id="box-big"></span>
+        <p>Fertiger Text zum Verschicken (z. B. per WhatsApp):</p>
+        <pre id="box-text"></pre>
+        <div class="actions">
+          <button class="mini" type="button" id="copy-text">Text kopieren</button>
+          <button class="mini" type="button" id="copy-big">Nur Passwort/Link kopieren</button>
+        </div>
       </div>
     </div>
     <div class="panel"><h2>Alle Personen</h2><div class="scroll-x"><table class="list" id="people"></table></div></div>

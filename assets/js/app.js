@@ -113,20 +113,33 @@
   }
 
   function renderPeople() {
-    var byUser = {};
+    var byUser = {}, codeOf = {};
     data.sessions.forEach(function (s) { (byUser[s.user_id] = byUser[s.user_id] || []).push(s); });
-    $('people').innerHTML = '<tr><th>Person</th><th>Status</th><th>Zuletzt da</th><th>Geräte</th><th></th></tr>' +
+    data.codes.forEach(function (c) { codeOf[c.user_id] = c; });
+    $('people').innerHTML = '<tr><th>Person</th><th>Status</th><th>Einmal-Passwort</th><th>Zuletzt da</th><th>Angemeldete Geräte</th><th></th></tr>' +
       data.users.map(function (u) {
         var devices = byUser[u.id] || [];
-        var status = u.ready ? '<span class="pill pill--ok">Aktiv</span>'
-          : u.setup_expires > Date.now() ? '<span class="pill pill--wait">Einladung offen</span>' : '<span class="pill">Einladung abgelaufen</span>';
+        var pw = codeOf[u.id];
+        var status = u.ready ? '<span class="pill pill--ok">App eingerichtet</span>'
+          : u.setup_expires > Date.now() ? '<span class="pill pill--wait">App-Einladung offen</span>'
+          : pw ? '<span class="pill pill--wait">Passwort noch nicht benutzt</span>'
+          : u.last_login ? '<span class="pill pill--ok">Aktiv (Passwort)</span>' : '<span class="pill">Kein Zugang offen</span>';
         var self = me && u.name === me.user.name;
+        var pwCell = pw
+          ? '<div class="pw"><code>' + esc(pw.code) + '</code>' +
+            '<button class="mini" data-sendpw="' + u.id + '">Text kopieren</button>' +
+            '<button class="mini mini--danger" data-delpw="' + u.id + '" title="Passwort ungültig machen">✕</button>' +
+            '<small>gültig bis ' + date(pw.expires_at) + ', klappt einmal</small></div>'
+          : '–';
         return '<tr><td><strong>' + esc(u.display_name) + '</strong><br>' + esc(u.name) +
           (u.role === 'admin' ? ' <span class="pill pill--admin">Admin</span>' : '') + '</td>' +
-          '<td>' + status + '</td><td>' + date(u.last_login) + '</td>' +
-          '<td>' + (devices.length ? devices.map(function (d) { return esc(d.device); }).join('<br>') : '–') + '</td>' +
+          '<td>' + status + '</td><td>' + pwCell + '</td><td>' + date(u.last_login) + '</td>' +
+          '<td>' + (devices.length ? devices.map(function (d) {
+            return esc(d.device) + ' <small style="opacity:.6">(' + (d.days === 30 ? 'Passwort' : 'App') + ', bis ' + date(d.expires_at).split(',')[0] + ')</small>';
+          }).join('<br>') : '–') + '</td>' +
           '<td><div class="actions">' +
-          (self ? '' : '<button class="mini" data-reset="' + u.id + '" data-n="' + esc(u.display_name) + '">Neuer Einladungslink</button>') +
+          '<button class="mini" data-newpw="' + u.id + '" data-n="' + esc(u.display_name) + '" data-u="' + esc(u.name) + '">' + (pw ? 'Neues Passwort' : 'Einmal-Passwort') + '</button>' +
+          (self ? '' : '<button class="mini" data-reset="' + u.id + '" data-n="' + esc(u.display_name) + '" data-u="' + esc(u.name) + '">App-Einladung</button>') +
           (devices.length ? '<button class="mini" data-logoutall="' + u.id + '">Überall abmelden</button>' : '') +
           (self ? '' : '<button class="mini mini--danger" data-deluser="' + u.id + '" data-n="' + esc(u.display_name) + '">Löschen</button>') +
           '</div></td></tr>';
@@ -151,25 +164,52 @@
       }).join('');
   }
 
-  function showLink(name, url) {
-    $('link-for').textContent = name;
-    $('link').textContent = url;
+  var origin = location.origin;
+  function passwordText(first, name, pw) {
+    return 'Hey ' + first + '! 👋\nHier ist dein Zugang zu unseren Apps:\n\n' +
+      '👉 ' + origin + '/login#u=' + encodeURIComponent(name) + '&p=' + encodeURIComponent(pw) + '\n' +
+      'Link öffnen, auf „Anmelden“ tippen – fertig.\n\n' +
+      'Falls der Link nicht klappt: ' + origin.replace(/^https?:\/\//, '') + '/login öffnen, „Mit Passwort“ wählen und eingeben:\n' +
+      'Login-Name: ' + name + '\nPasswort: ' + pw + '\n\n' +
+      'Das Passwort funktioniert nur einmal. Danach bleibst du auf dem Gerät 30 Tage angemeldet.';
+  }
+  function appText(first, url) {
+    return 'Hey ' + first + '! 👋\nHier ist dein Einladungslink zu unseren Apps:\n\n' + url + '\n\n' +
+      'Am besten am Handy öffnen und den drei Schritten folgen (du brauchst eine Authenticator-App). Der Link gilt 7 Tage.';
+  }
+
+  // Zeigt Passwort bzw. Einladungslink groß an, mit fertigem Text zum Verschicken
+  function showAccess(displayName, name, res) {
+    var first = displayName.split(' ')[0];
+    if (res.password) {
+      $('box-title').textContent = 'Einmal-Passwort für ' + displayName + ' (Login-Name: ' + name + ')';
+      $('box-big').textContent = res.password;
+      $('box-text').textContent = passwordText(first, name, res.password);
+    } else {
+      $('box-title').textContent = 'Einladungslink für ' + displayName + ' (Login-Name: ' + name + ')';
+      $('box-big').textContent = res.setupUrl;
+      $('box-text').textContent = appText(first, res.setupUrl);
+    }
+    $('box-big').style.fontSize = res.password ? '' : '13px';
     $('linkbox').classList.add('is-visible');
     document.querySelector('[data-tab=people]').click();
     $('linkbox').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
-  $('copy').addEventListener('click', function () {
-    navigator.clipboard.writeText($('link').textContent).then(function () { toast('Link kopiert ✓'); });
-  });
+  function copy(text, what) {
+    navigator.clipboard.writeText(text).then(function () { toast(what + ' kopiert ✓'); }, function () { toast('⚠️ Kopieren ging nicht – bitte markieren und kopieren.'); });
+  }
+  $('copy-text').addEventListener('click', function () { copy($('box-text').textContent, 'Text'); });
+  $('copy-big').addEventListener('click', function () { copy($('box-big').textContent, 'Passwort/Link'); });
 
   $('invite').addEventListener('submit', function (e) {
     e.preventDefault();
     var f = e.target;
-    var body = { displayName: f.displayName.value, name: f.name.value, role: f.role.value };
+    var body = { displayName: f.displayName.value, name: f.name.value, role: f.role.value, method: f.method.value };
     api('/api/admin/users', body).then(function (res) {
-      showLink(body.displayName, res.setupUrl);
+      showAccess(body.displayName, res.name, res);
       f.reset();
+      delete f.name.dataset.touched;
       loadAdmin();
     }).catch(fail);
   });
@@ -203,9 +243,21 @@
     var d = t.dataset;
     if (d.read) api('/api/admin/messages/read', { id: +d.read, read: d.v === '1' }).then(loadAdmin).catch(fail);
     if (d.delmsg && confirm('Diese Nachricht endgültig löschen?')) api('/api/admin/messages/delete', { id: +d.delmsg }).then(loadAdmin).catch(fail);
-    if (d.reset && confirm(d.n + ' bekommt einen neuen Einladungslink. Der alte Zugang und alle Anmeldungen werden ungültig. Fortfahren?')) {
-      api('/api/admin/users/reset', { id: +d.reset }).then(function (res) { showLink(d.n, res.setupUrl); loadAdmin(); }).catch(fail);
+    if (d.reset && confirm(d.n + ' bekommt einen Einladungslink für die Authenticator-App. Eine bisherige App-Verbindung und alle Anmeldungen werden ungültig. Fortfahren?')) {
+      api('/api/admin/users/reset', { id: +d.reset }).then(function (res) { showAccess(d.n, d.u, res); loadAdmin(); }).catch(fail);
     }
+    if (d.newpw) {
+      var hasPw = data.codes.some(function (c) { return c.user_id === +d.newpw; });
+      if (!hasPw || confirm('Neues Einmal-Passwort für ' + d.n + '? Das alte funktioniert dann nicht mehr.')) {
+        api('/api/admin/users/password', { id: +d.newpw }).then(function (res) { showAccess(d.n, d.u, res); loadAdmin(); }).catch(fail);
+      }
+    }
+    if (d.sendpw) {
+      var u = data.users.filter(function (x) { return x.id === +d.sendpw; })[0];
+      var c = data.codes.filter(function (x) { return x.user_id === +d.sendpw; })[0];
+      if (u && c) copy(passwordText(u.display_name.split(' ')[0], u.name, c.code), 'Text für ' + u.display_name);
+    }
+    if (d.delpw && confirm('Dieses Passwort ungültig machen?')) api('/api/admin/users/password/delete', { id: +d.delpw }).then(loadAdmin).catch(fail);
     if (d.logoutall) api('/api/admin/users/logout', { id: +d.logoutall }).then(function () { toast('Abgemeldet ✓'); loadAdmin(); }).catch(fail);
     if (d.deluser && confirm(d.n + ' endgültig löschen?')) api('/api/admin/users/delete', { id: +d.deluser }).then(loadAdmin).catch(fail);
     if (d.delapp && confirm('App „' + d.delapp + '“ aus dem Dashboard entfernen? (Die Dateien bleiben erhalten.)')) {

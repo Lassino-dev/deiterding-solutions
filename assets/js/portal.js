@@ -77,21 +77,62 @@
   var loginForm = document.getElementById('login');
   if (loginForm) {
     var nameEl = document.getElementById('name');
+    var pwEl = document.getElementById('password');
     var msg = loginForm.querySelector('.auth__msg');
-    var btn = loginForm.querySelector('button');
+    var btn = loginForm.querySelector('button[type=submit]');
     var sending = false;
+    var mode = 'password';
     var code = codeInput(loginForm.querySelector('[data-code]'), function () { if (nameEl.value.trim()) submit(); });
     var next = new URLSearchParams(location.search).get('weiter') || '';
-    try { var last = localStorage.getItem('ds-login-name'); if (last) { nameEl.value = last; code.focus(); } else nameEl.focus(); } catch (e) { nameEl.focus(); }
+
+    function setMode(m, focus) {
+      mode = m === 'app' ? 'app' : 'password';
+      document.querySelectorAll('[data-mode]').forEach(function (b) {
+        b.setAttribute('aria-selected', b.getAttribute('data-mode') === mode ? 'true' : 'false');
+      });
+      loginForm.querySelectorAll('[data-for]').forEach(function (el) { el.hidden = el.getAttribute('data-for') !== mode; });
+      document.getElementById('login-sub').textContent = mode === 'app'
+        ? 'Melde dich mit deinem Namen und dem Code aus deiner Authenticator-App an.'
+        : 'Melde dich mit deinem Namen und deinem Passwort an.';
+      message(msg);
+      try { localStorage.setItem('ds-login-mode', mode); } catch (e) {}
+      if (focus) { if (!nameEl.value.trim()) nameEl.focus(); else if (mode === 'app') code.focus(); else pwEl.focus(); }
+    }
+    document.querySelectorAll('[data-mode]').forEach(function (b) {
+      b.addEventListener('click', function () { setMode(b.getAttribute('data-mode'), true); });
+    });
+
+    // Link aus der Einladung: /login#u=leon&p=Tiger-Wolke-4821 → Felder vorausfüllen (nicht automatisch absenden)
+    var hash = new URLSearchParams(location.hash.slice(1));
+    if (hash.get('u')) {
+      nameEl.value = hash.get('u');
+      if (hash.get('p')) pwEl.value = hash.get('p');
+      history.replaceState(null, '', location.pathname + location.search);
+      setMode('password', false);
+      btn.focus();
+    } else {
+      var lastMode = null, lastName = null;
+      try { lastMode = localStorage.getItem('ds-login-mode'); lastName = localStorage.getItem('ds-login-name'); } catch (e) {}
+      if (lastName) nameEl.value = lastName;
+      setMode(lastMode || 'password', true);
+    }
 
     function submit() {
       if (sending) return;
       message(msg);
       if (!nameEl.value.trim()) { message(msg, 'error', 'Bitte gib deinen Login-Name ein.'); nameEl.focus(); return; }
-      if (!/^\d{6}$/.test(code.value())) { message(msg, 'error', 'Bitte alle 6 Ziffern eingeben.'); return; }
+      var body = { name: nameEl.value, next: next };
+      if (mode === 'app') {
+        if (!/^\d{6}$/.test(code.value())) { message(msg, 'error', 'Bitte alle 6 Ziffern eingeben.'); return; }
+        body.code = code.value();
+      } else {
+        if (!pwEl.value.trim()) { message(msg, 'error', 'Bitte gib dein Passwort ein.'); pwEl.focus(); return; }
+        body.method = 'password';
+        body.password = pwEl.value;
+      }
       sending = true;
       busy(btn, true, 'Prüfe …');
-      post('/api/login', { name: nameEl.value, code: code.value(), next: next })
+      post('/api/login', body)
         .then(function (res) {
           try { localStorage.setItem('ds-login-name', nameEl.value.trim().toLowerCase()); } catch (e) {}
           btn.textContent = 'Willkommen ✓';
@@ -101,8 +142,7 @@
           sending = false;
           busy(btn, false);
           message(msg, 'error', err.message);
-          code.error();
-          code.clear();
+          if (mode === 'app') { code.error(); code.clear(); } else pwEl.select();
         });
     }
     loginForm.addEventListener('submit', function (e) { e.preventDefault(); submit(); });

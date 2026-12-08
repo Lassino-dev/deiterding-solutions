@@ -8,13 +8,15 @@
 import qrcode from "qrcode-generator";
 import {
   json, redirect, getCookie, randomToken, sha256, ipHash, readJson, HttpError,
-  newTotpSecret, verifyTotp, isLimited, countHit, clearHits,
+  newTotpSecret, verifyTotp, isLimited, countHit, clearHits, newPassword, samePassword,
 } from "./lib.js";
 
 const HOST = "deiterding-solutions.de";
 const COOKIE = "ds_session";
 const DAY = 86400000;
-const SESSION_DAYS = 365;          // angemeldet bleiben: ein Jahr (verlängert sich bei Nutzung)
+const SESSION_DAYS = 365;          // angemeldet bleiben mit Authenticator: ein Jahr (verlängert sich bei Nutzung)
+const PASSWORD_SESSION_DAYS = 30;  // angemeldet bleiben mit Einmal-Passwort: 30 Tage (verlängert sich bei Nutzung)
+const PASSWORD_VALID_DAYS = 14;    // ein nicht benutztes Einmal-Passwort verfällt nach 14 Tagen
 const SETUP_DAYS = 7;              // Einrichtungs-Links gelten 7 Tage
 const LOGIN_WINDOW = 15 * 60000;   // Fehlversuche zählen 15 Minuten
 const TOPICS = ["projekt", "hilfe", "erstgespraech", "sonstiges"];
@@ -124,16 +126,17 @@ async function currentUser(request, env) {
   if (token && token.length >= 40) {
     const idHash = await sha256(token);
     const row = await env.DB.prepare(
-      `SELECT u.id, u.name, u.display_name, u.role, s.last_seen, s.id_hash
+      `SELECT u.id, u.name, u.display_name, u.role, s.last_seen, s.id_hash, s.days
          FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.id_hash = ? AND s.expires_at > ?`
     ).bind(idHash, Date.now()).first();
     if (row) {
       user = row;
       // Höchstens einmal am Tag: "zuletzt gesehen" aktualisieren und Laufzeit verlängern
+      // (das Cookie selbst läuft länger; maßgeblich ist das Ablaufdatum in der Datenbank)
       if (Date.now() - row.last_seen > DAY) {
         await env.DB.prepare("UPDATE sessions SET last_seen = ?, expires_at = ? WHERE id_hash = ?")
-          .bind(Date.now(), Date.now() + SESSION_DAYS * DAY, idHash).run();
+          .bind(Date.now(), Date.now() + row.days * DAY, idHash).run();
       }
     }
   }
@@ -141,12 +144,13 @@ async function currentUser(request, env) {
   return user;
 }
 
-async function createSession(env, request, userId) {
+async function createSession(env, request, userId, days = SESSION_DAYS) {
   const token = randomToken(32);
   const now = Date.now();
   await env.DB.prepare(
-    "INSERT INTO sessions (id_hash, user_id, created_at, last_seen, expires_at, device) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(await sha256(token), userId, now, now, now + SESSION_DAYS * DAY, deviceName(request)).run();
+    "INSERT INTO sessions (id_hash, user_id, created_at, last_seen, expires_at, device, days) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).bind(await sha256(token), userId, now, now, now + days * DAY, deviceName(request), days).run();
+  // Cookie hält ein Jahr; ob die Anmeldung noch gilt, entscheidet die Datenbank (30 bzw. 365 Tage seit letzter Nutzung)
   return sessionCookie(token, SESSION_DAYS * 86400);
 }
 
@@ -183,17 +187,37 @@ async function login(request, env) {
   const user = name
     ? await env.DB.prepare("SELECT id, totp_secret, totp_last_step FROM users WHERE name = ?").bind(name).first()
     : null;
-  const step = user?.totp_secret ? await verifyTotp(user.totp_secret, code, user.totp_last_step) : null;
+  const usePassword = body.method === "password";
+  let days = SESSION_DAYS;
 
-  if (step === null) {
-    await countHit(env.DB, userKey, LOGIN_WINDOW);
-    await countHit(env.DB, ipKey, LOGIN_WINDOW);
-    throw new HttpError(401, "Name oder Code stimmt nicht.");
+  if (usePassword) {
+    // Einmal-Passwort: muss existieren, darf nicht abgelaufen sein, wird beim Benutzen gelöscht
+    const pw = user
+      ? await env.DB.prepare("SELECT code FROM login_codes WHERE user_id = ? AND expires_at > ?").bind(user.id, Date.now()).first()
+      : null;
+    // Löschen mit Bedingung: Wenn zwei Anmeldungen gleichzeitig kommen, gewinnt nur eine
+    const used = pw && samePassword(pw.code, body.password)
+      ? await env.DB.prepare("DELETE FROM login_codes WHERE user_id = ? AND code = ?").bind(user.id, pw.code).run()
+      : null;
+    if (!used?.meta?.changes) {
+      await countHit(env.DB, userKey, LOGIN_WINDOW);
+      await countHit(env.DB, ipKey, LOGIN_WINDOW);
+      throw new HttpError(401, "Name oder Passwort stimmt nicht – oder das Passwort wurde schon benutzt. Frag Lasse nach einem neuen.");
+    }
+    days = PASSWORD_SESSION_DAYS;
+    await env.DB.prepare("UPDATE users SET last_login = ? WHERE id = ?").bind(Date.now(), user.id).run();
+  } else {
+    const step = user?.totp_secret ? await verifyTotp(user.totp_secret, code, user.totp_last_step) : null;
+    if (step === null) {
+      await countHit(env.DB, userKey, LOGIN_WINDOW);
+      await countHit(env.DB, ipKey, LOGIN_WINDOW);
+      throw new HttpError(401, "Name oder Code stimmt nicht.");
+    }
+    await env.DB.prepare("UPDATE users SET totp_last_step = ?, last_login = ? WHERE id = ?").bind(step, Date.now(), user.id).run();
   }
 
-  await env.DB.prepare("UPDATE users SET totp_last_step = ?, last_login = ? WHERE id = ?").bind(step, Date.now(), user.id).run();
   await clearHits(env.DB, userKey);
-  const cookie = await createSession(env, request, user.id);
+  const cookie = await createSession(env, request, user.id, days);
   const next = typeof body.next === "string" && /^\/apps\/[\w-]+/.test(body.next) ? body.next : "/app";
   return json({ ok: true, next }, 200, { "set-cookie": cookie });
 }
@@ -332,21 +356,35 @@ async function newSetupLink(env, url, userId) {
   return `${url.origin}/einrichten#${token}`;
 }
 
+async function newLoginPassword(env, userId) {
+  const code = newPassword();
+  const now = Date.now();
+  await env.DB.prepare(
+    `INSERT INTO login_codes (user_id, code, created_at, expires_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET code = excluded.code, created_at = excluded.created_at, expires_at = excluded.expires_at`
+  ).bind(userId, code, now, now + PASSWORD_VALID_DAYS * DAY).run();
+  return code;
+}
+
 async function admin(request, env, url, me) {
   const path = url.pathname.slice("/api/admin".length);
   const DB = env.DB;
 
   if (path === "/overview" && request.method === "GET") {
-    const [users, apps, access, messages, sessions] = await Promise.all([
+    const [users, apps, access, messages, sessions, codes] = await Promise.all([
       DB.prepare(`SELECT id, name, display_name, role, created_at, last_login, totp_secret IS NOT NULL AS ready,
                          (SELECT MAX(expires_at) FROM setup_tokens t WHERE t.user_id = users.id) AS setup_expires
                     FROM users ORDER BY role = 'admin' DESC, display_name`).all(),
       DB.prepare("SELECT * FROM apps ORDER BY sort, name").all(),
       DB.prepare("SELECT slug, user_id FROM app_access").all(),
       DB.prepare("SELECT * FROM messages ORDER BY created_at DESC LIMIT 200").all(),
-      DB.prepare("SELECT user_id, device, last_seen, created_at FROM sessions WHERE expires_at > ? ORDER BY last_seen DESC").bind(Date.now()).all(),
+      DB.prepare("SELECT user_id, device, last_seen, created_at, expires_at, days FROM sessions WHERE expires_at > ? ORDER BY last_seen DESC").bind(Date.now()).all(),
+      DB.prepare("SELECT user_id, code, created_at, expires_at FROM login_codes WHERE expires_at > ?").bind(Date.now()).all(),
     ]);
-    return json({ users: users.results, apps: apps.results, access: access.results, messages: messages.results, sessions: sessions.results });
+    return json({
+      users: users.results, apps: apps.results, access: access.results, messages: messages.results,
+      sessions: sessions.results, codes: codes.results, loginUrl: `${url.origin}/login`,
+    });
   }
 
   if (request.method !== "POST") throw new HttpError(404, "Nicht gefunden.");
@@ -362,7 +400,17 @@ async function admin(request, env, url, me) {
       const role = b.role === "admin" ? "admin" : "user";
       const r = await DB.prepare("INSERT INTO users (name, display_name, role, created_at) VALUES (?, ?, ?, ?)")
         .bind(name, display, role, Date.now()).run();
-      return json({ ok: true, setupUrl: await newSetupLink(env, url, r.meta.last_row_id) });
+      const id = r.meta.last_row_id;
+      if (b.method === "app") return json({ ok: true, name, setupUrl: await newSetupLink(env, url, id) });
+      return json({ ok: true, name, password: await newLoginPassword(env, id) });
+    }
+    case "/users/password": {
+      if (!(await DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(id).first())) throw new HttpError(404, "Unbekannt.");
+      return json({ ok: true, password: await newLoginPassword(env, id) });
+    }
+    case "/users/password/delete": {
+      await DB.prepare("DELETE FROM login_codes WHERE user_id = ?").bind(id).run();
+      return json({ ok: true });
     }
     case "/users/reset": {
       if (!(await DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(id).first())) throw new HttpError(404, "Unbekannt.");
@@ -382,6 +430,7 @@ async function admin(request, env, url, me) {
       await DB.batch([
         DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
         DB.prepare("DELETE FROM setup_tokens WHERE user_id = ?").bind(id),
+        DB.prepare("DELETE FROM login_codes WHERE user_id = ?").bind(id),
         DB.prepare("DELETE FROM app_access WHERE user_id = ?").bind(id),
         DB.prepare("DELETE FROM users WHERE id = ?").bind(id),
       ]);
