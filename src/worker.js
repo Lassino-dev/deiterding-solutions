@@ -66,7 +66,7 @@ async function route(request, env, url) {
     if (path.startsWith("/assets/")) return env.ASSETS.fetch(request);
     const user = await currentUser(request, env);
     if (!user) return redirect(`https://${HOST}/login?weiter=${encodeURIComponent(url.href)}`);
-    if (!(await canOpen(env, user, "mountains"))) return redirect(`https://${HOST}/app`);
+    if (!(await canOpen(env, user, "mountains"))) return noMountainsAccess(user);
     return env.ASSETS.fetch(new Request(new URL(`/apps/mountains${path}`, url), { headers: request.headers }));
   }
   // Auf der Hauptdomain: /apps/mountains/ → Subdomain (lokal beim Entwickeln bleibt es unter /apps/mountains/)
@@ -191,6 +191,27 @@ function safeNext(v) {
   if (/^\/apps\/[\w-]+/.test(v) && !v.includes("//") && !v.includes("\\")) return v;
   if (v.startsWith(`https://${MT_HOST}/`)) return v;
   return "/app";
+}
+
+// Angemeldet, aber (noch) nicht für Mountains freigeschaltet: klar sagen statt still umzuleiten
+function noMountainsAccess(user) {
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mountains – noch kein Zugang</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:#e8eef5;
+background:radial-gradient(1200px 600px at 50% 120%,#1c3550 0%,transparent 60%),linear-gradient(180deg,#070b12,#0c1522)}
+.card{max-width:440px;width:100%;text-align:center;padding:40px 32px;border-radius:24px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);backdrop-filter:blur(12px);box-shadow:0 30px 80px rgba(0,0,0,.45)}
+svg{width:72px;height:72px;margin-bottom:18px}h1{font-size:1.5rem;margin:0 0 8px;letter-spacing:-.01em}p{margin:0 0 26px;color:#9fb0c3}
+a{display:inline-flex;gap:8px;align-items:center;padding:12px 22px;border-radius:999px;background:#e8eef5;color:#0b1320;text-decoration:none;font-weight:600}
+a:hover{background:#fff}
+</style></head><body><main class="card">
+<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M4 54 24 18l10 16 8-10 18 30Z" fill="#1d3a57" stroke="#7fb4e6" stroke-width="2.5" stroke-linejoin="round"/><path d="m24 18-5 9 5-2 4 3Z" fill="#e8eef5"/><circle cx="48" cy="14" r="5" fill="#f4c66b"/></svg>
+<h1>Hallo ${esc(user.display_name || user.name)}, fast geschafft!</h1>
+<p>Du bist angemeldet, aber für Mountains noch nicht freigeschaltet. Sag Lasse kurz Bescheid – sobald er dich freigibt, lädst du diese Seite einfach neu.</p>
+<a href="https://${HOST}/app">Zum Dashboard</a>
+</main></body></html>`;
+  return new Response(html, { status: 403, headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
 function deviceName(request) {
