@@ -95,6 +95,17 @@
   </section>
 </div>
 
+<dialog class="avpick" id="avpick">
+  <h3 id="avpick-title">Profilbild</h3>
+  <p>Nur du als Admin kannst Profilbilder vergeben.</p>
+  <div class="avpick__grid" id="avpick-grid"></div>
+  <div class="actions">
+    <label class="mini">Eigenes Bild hochladen …<input type="file" accept="image/*" id="avpick-file" hidden></label>
+    <button class="mini mini--danger" type="button" data-av="">Entfernen</button>
+    <button class="mini" type="button" id="avpick-close">Schließen</button>
+  </div>
+</dialog>
+
 <div class="toast" id="toast" role="status"></div>
 <script src="/assets/js/app.js"></script>
 </body>

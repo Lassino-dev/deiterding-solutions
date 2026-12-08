@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mountains</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#060a13">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div class="bg" aria-hidden="true"></div>
+
+  <div class="boot" id="boot" aria-hidden="true">
+    <div class="brand__mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 20 7.5-13 4.2 7.2"/><path d="m11.4 11.8 2.6-4.3L22 20H2"/></svg></div>
+  </div>
+
+  <header class="top" id="top">
+    <a class="brand" href="#/">
+      <span class="brand__mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 20 7.5-13 4.2 7.2"/><path d="m11.4 11.8 2.6-4.3L22 20H2"/></svg></span>
+      <span>Mountains<small>Crew-Basislager</small></span>
+    </a>
+    <nav class="nav" id="nav"></nav>
+    <div class="me">
+      <button class="me__btn" id="me-btn" aria-label="Profil-Menü" aria-expanded="false"></button>
+      <div class="me__menu" id="me-menu" hidden></div>
+    </div>
+  </header>
+
+  <main id="view" tabindex="-1"></main>
+
+  <nav class="tabbar" id="tabbar"></nav>
+  <div class="sheet" id="sheet" hidden><div class="sheet__box" id="sheet-box"></div></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

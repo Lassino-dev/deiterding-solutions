@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Leon</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#A855F7"/><stop offset="1" stop-color="#FF6AD5"/></linearGradient>
+    <clipPath id="c"><circle cx="64" cy="70" r="56"/><rect width="128" height="70"/></clipPath>
+  </defs>
+  <circle cx="64" cy="70" r="56" fill="url(#bg)"/>
+  <path d="M26 110l14 8 14-10 10 12 10-12 14 10 14-8" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="3" stroke-linejoin="round"/>
+  <g clip-path="url(#c)">
+    <path d="M14 132c3-26 22-38 50-38s47 12 50 38z" fill="#1c1430"/>
+    <path d="M48 96c4 6 10 9 16 9s12-3 16-9" fill="none" stroke="#FF6AD5" stroke-width="4" stroke-linecap="round"/>
+    <rect x="54" y="78" width="20" height="20" rx="9" fill="#c98f66"/>
+    <circle cx="38" cy="63" r="6" fill="#d39a70"/><circle cx="90" cy="63" r="6" fill="#d39a70"/>
+    <ellipse cx="64" cy="61" rx="26" ry="30" fill="#e0aa80"/>
+    <g fill="#17161b">
+      <circle cx="38" cy="50" r="8"/><circle cx="42" cy="38" r="9"/><circle cx="52" cy="29" r="9"/><circle cx="64" cy="26" r="9.5"/>
+      <circle cx="76" cy="29" r="9"/><circle cx="86" cy="38" r="9"/><circle cx="90" cy="50" r="8"/>
+      <circle cx="47" cy="42" r="8"/><circle cx="58" cy="36" r="8"/><circle cx="70" cy="36" r="8"/><circle cx="81" cy="42" r="8"/>
+      <circle cx="36" cy="58" r="5"/><circle cx="92" cy="58" r="5"/>
+    </g>
+    <g fill="none" stroke="#3a3542" stroke-width="2" stroke-linecap="round">
+      <path d="M38 37a5 5 0 0 1 7-3M50 26a5 5 0 0 1 7-2M62 23a5 5 0 0 1 7 0M74 26a5 5 0 0 1 6 3M84 35a5 5 0 0 1 4 5"/>
+    </g>
+    <path d="M47 54q6-3 11 0M70 54q6-3 11 0" fill="none" stroke="#17161b" stroke-width="3.4" stroke-linecap="round"/>
+    <circle cx="53" cy="63" r="3.2" fill="#17161b"/><circle cx="75" cy="63" r="3.2" fill="#17161b"/>
+    <path d="M62 67q2 5-1 7" fill="none" stroke="#b47b55" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M54 75q10-5 20 0q-10-2-20 0z" fill="#17161b" stroke="#17161b" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M57 78q7 5 14 0" fill="none" stroke="#7a2e2e" stroke-width="3" stroke-linecap="round"/>
+    <path d="M57 83q7 4 14 0l-2 7q-5 6-10 0z" fill="#17161b"/>
+  </g>
+</svg>

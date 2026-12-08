@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Adler</title>
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F59E0B"/><stop offset="1" stop-color="#FF6AD5"/></linearGradient></defs>
+  <circle cx="64" cy="64" r="58" fill="url(#bg)"/>
+  <path d="M10 70c18-6 34-4 46 6l8-10 8 10c12-10 28-12 46-6-14 2-26 10-34 20l-20 2-20-2C36 80 24 72 10 70z" fill="#3d2a1e"/>
+  <path d="M20 72c10 0 18 3 24 8M108 72c-10 0-18 3-24 8" stroke="#6b4a33" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M50 58c0-14 6-22 14-22s14 8 14 22c0 10-6 16-14 16s-14-6-14-16z" fill="#f4f1ea"/>
+  <path d="M64 56l10 6-6 8-4-4z" fill="#F59E0B"/>
+  <circle cx="58" cy="52" r="3" fill="#1d1d22"/><circle cx="70" cy="52" r="3" fill="#1d1d22"/>
+  <path d="M54 46l8 3M74 46l-8 3" stroke="#1d1d22" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

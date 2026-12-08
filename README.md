@@ -48,13 +48,32 @@ Email Obfuscation oder Zaraz bleiben aus.
 index.html, impressum.html, datenschutz.html, 404.html   öffentliche Seiten
 login.html, einrichten.html                              Anmeldung / Einrichtung
 private/app.html                                         Dashboard (nur über /app nach Login)
-apps/<kürzel>/                                           Apps hinter dem Login
+apps/<kürzel>/                                           Apps hinter dem Login (u. a. apps/mountains)
+assets/avatars/                                          Profilbild-Illustrationen
+src/mountains.js, tools/                                 Mountains-API, 3D-Gelände-Quelle + Build
 assets/css/style.css, assets/css/portal.css              Styles (Brand-Tokens oben in style.css)
 assets/js/site.js, portal.js, app.js                     Startseite, Login, Dashboard
 src/worker.js, src/lib.js                                Routing, API, Login, Sicherheit
 migrations/                                              Datenbank-Schema (D1)
 wrangler.jsonc, .assetsignore                            Cloudflare-Konfiguration
 ```
+
+## Mountains (`mountains.deiterding-solutions.de`)
+
+Bergtouren-Planer für Lasse, Leon und Levin. Läuft im selben Worker: Die Subdomain wird auf
+`apps/mountains/` abgebildet, `/apps/mountains/` auf der Hauptdomain leitet dorthin weiter.
+Das Login-Cookie gilt (live) für `deiterding-solutions.de` inkl. Subdomains.
+
+- **Zugang:** Admins immer, alle anderen nur mit Freigabe im Dashboard („Apps verwalten“ → Mountains).
+- **Daten:** `src/mountains.js` (API unter `/api/mountains/*`), Tabellen `mt_*` aus `migrations/0003_mountains.sql`.
+- **Gipfel, Routen, Ausrüstung, Training:** `apps/mountains/data.js` – neue Gipfel einfach dort ergänzen
+  (Koordinaten auf den Gipfel legen; das 3D-Gelände sucht im Umkreis von 900 m den höchsten Punkt).
+- **3D-Gelände:** Quelle `tools/mountains/terrain.js` (three.js), wird von `npm run build:mountains`
+  zu `apps/mountains/terrain.js` gebündelt – passiert bei `npm run dev` und `npm run deploy` automatisch.
+  Höhen: AWS Terrain Tiles, Satellit: EOX Sentinel-2 cloudless, Karten: OpenTopoMap/Leaflet.
+- **Profilbilder:** vergibt nur der Admin im Dashboard (Klick auf das Bild in der Personenliste):
+  fertige Avatare aus `assets/avatars/` oder ein Foto (wird im Browser auf 192 px verkleinert).
+  Wer mit dem Login-Namen `leon`, `levin` oder `lasse` angelegt wird, bekommt den passenden Avatar automatisch.
 
 ## Neue App hinzufügen
 

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Steinbock</title>
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0E7490"/><stop offset="1" stop-color="#39E0FF"/></linearGradient></defs>
+  <circle cx="64" cy="64" r="58" fill="url(#bg)"/>
+  <path d="M52 50C40 40 36 22 46 12c-2 14 6 26 14 32M76 50c12-10 16-28 6-38 2 14-6 26-14 32" fill="none" stroke="#3b2f25" stroke-width="7" stroke-linecap="round"/>
+  <path d="M46 18h6M44 26h7M46 34h7M82 18h-6M84 26h-7M82 34h-7" stroke="#6d5a48" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M40 56l-12-4 10 12M88 56l12-4-10 12" fill="#a98b6c"/>
+  <path d="M44 56c0-8 9-12 20-12s20 4 20 12l-6 34c-2 8-8 12-14 12s-12-4-14-12z" fill="#c9a882"/>
+  <path d="M56 96c2 10 6 16 8 16s6-6 8-16" fill="#6d5a48"/>
+  <circle cx="54" cy="66" r="3.4" fill="#1d1d22"/><circle cx="74" cy="66" r="3.4" fill="#1d1d22"/>
+  <ellipse cx="64" cy="90" rx="8" ry="5" fill="#8a6f55"/>
+</svg>

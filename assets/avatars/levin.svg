@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Levin</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#A855F7"/></linearGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3d98c"/><stop offset="1" stop-color="#d9b65e"/></linearGradient>
+    <clipPath id="c"><circle cx="64" cy="70" r="56"/><rect width="128" height="70"/></clipPath>
+  </defs>
+  <circle cx="64" cy="70" r="56" fill="url(#bg)"/>
+  <path d="M26 110l14 8 14-10 10 12 10-12 14 10 14-8" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="3" stroke-linejoin="round"/>
+  <!-- sehr groß: der Kopf ragt oben aus dem Kreis -->
+  <g clip-path="url(#c)">
+    <path d="M14 132c3-26 22-38 50-38s47 12 50 38z" fill="#0f1a33"/>
+    <path d="M48 96c4 6 10 9 16 9s12-3 16-9" fill="none" stroke="#39E0FF" stroke-width="4" stroke-linecap="round"/>
+    <path d="M32 46c-2-24 12-40 32-40s34 16 32 40l-2 36c-3 4-7 6-10 6V50H44v38c-3 0-7-2-10-6z" fill="url(#hair)"/>
+    <rect x="54" y="66" width="20" height="32" rx="9" fill="#e9b892"/>
+    <circle cx="39" cy="50" r="6" fill="#efc09c"/><circle cx="89" cy="50" r="6" fill="#efc09c"/>
+    <ellipse cx="64" cy="48" rx="25" ry="30" fill="#f6d0ae"/>
+    <path d="M38 50c-2-20 9-32 26-32 18 0 29 12 26 32-5-12-14-18-26-19-6 7-17 11-26 19z" fill="url(#hair)"/>
+    <path d="M52 22c8 2 14 6 18 12M76 22c6 4 10 10 12 18" fill="none" stroke="#fbe9b5" stroke-width="3" stroke-linecap="round"/>
+    <path d="M48 42q6-3 11 0M70 42q6-3 11 0" fill="none" stroke="#b8933f" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="53" cy="50" r="3.2" fill="#1d1d22"/><circle cx="75" cy="50" r="3.2" fill="#1d1d22"/>
+    <path d="M62 54q2 5-1 7" fill="none" stroke="#d9a07a" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M54 64q10 8 20 0" fill="none" stroke="#8a3b2e" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>

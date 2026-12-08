@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Murmeltier</title>
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22C55E"/><stop offset="1" stop-color="#39E0FF"/></linearGradient></defs>
+  <circle cx="64" cy="64" r="58" fill="url(#bg)"/>
+  <path d="M6 100l30-26 18 14 22-30 46 42z" fill="#0b3b2e" opacity=".45"/>
+  <ellipse cx="64" cy="96" rx="30" ry="26" fill="#9a6f49"/>
+  <circle cx="64" cy="58" r="26" fill="#a97a51"/>
+  <circle cx="42" cy="40" r="7" fill="#8a6141"/><circle cx="86" cy="40" r="7" fill="#8a6141"/>
+  <ellipse cx="64" cy="68" rx="15" ry="11" fill="#e3c9a8"/>
+  <circle cx="54" cy="54" r="3.6" fill="#1d1d22"/><circle cx="74" cy="54" r="3.6" fill="#1d1d22"/>
+  <ellipse cx="64" cy="63" rx="5" ry="3.5" fill="#3b2a1d"/>
+  <rect x="60" y="70" width="8" height="7" rx="2" fill="#fff"/>
+  <path d="M46 92c4-6 8-8 12-8M82 92c-4-6-8-8-12-8" stroke="#7a5536" stroke-width="5" stroke-linecap="round" fill="none"/>
+</svg>

@@ -5,13 +5,16 @@
 //   /app              Dashboard mit den eigenen Apps (+ Verwaltung für Admins)   → nur angemeldet
 //   /apps/<slug>/…    Die einzelnen Apps (Ordner apps/)                            → nur angemeldet + freigegeben
 //   /api/…            JSON-API
+//   mountains.…       App "Mountains" auf eigener Subdomain (Ordner apps/mountains/)   → nur angemeldet + freigegeben
 import qrcode from "qrcode-generator";
+import { mountainsApi, AVATAR_PRESETS } from "./mountains.js";
 import {
   json, redirect, getCookie, randomToken, sha256, ipHash, readJson, HttpError,
   newTotpSecret, verifyTotp, isLimited, countHit, clearHits, newPassword, samePassword,
 } from "./lib.js";
 
 const HOST = "deiterding-solutions.de";
+const MT_HOST = `mountains.${HOST}`; // eigene Subdomain, teilt sich aber die Anmeldung
 const COOKIE = "ds_session";
 const DAY = 86400000;
 const SESSION_DAYS = 365;          // angemeldet bleiben mit Authenticator: ein Jahr (verlängert sich bei Nutzung)
@@ -30,7 +33,7 @@ export default {
     // (lokal mit "npm run dev" ist DEV gesetzt – dort gibt es kein https)
     const isHttp = !env.DEV && url.protocol === "http:" && url.hostname.endsWith(HOST);
     if (isWww || isHttp) {
-      url.hostname = HOST;
+      if (isWww) url.hostname = HOST;
       url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
@@ -58,6 +61,19 @@ async function route(request, env, url) {
 
   if (path.startsWith("/api/")) return api(request, env, url);
 
+  // mountains.deiterding-solutions.de → Dateien aus apps/mountains/, nur angemeldet + freigegeben
+  if (url.hostname === MT_HOST) {
+    if (path.startsWith("/assets/")) return env.ASSETS.fetch(request);
+    const user = await currentUser(request, env);
+    if (!user) return redirect(`https://${HOST}/login?weiter=${encodeURIComponent(url.href)}`);
+    if (!(await canOpen(env, user, "mountains"))) return redirect(`https://${HOST}/app`);
+    return env.ASSETS.fetch(new Request(new URL(`/apps/mountains${path}`, url), { headers: request.headers }));
+  }
+  // Auf der Hauptdomain: /apps/mountains/ → Subdomain (lokal beim Entwickeln bleibt es unter /apps/mountains/)
+  if (!env.DEV && (path === "/apps/mountains" || path.startsWith("/apps/mountains/"))) {
+    return redirect(`https://${MT_HOST}${path.slice("/apps/mountains".length) || "/"}${url.search}`, 301);
+  }
+
   // Interne Dateien nie direkt ausliefern
   if (path === "/private" || path.startsWith("/private/")) return notFound(env, url);
 
@@ -76,7 +92,12 @@ async function route(request, env, url) {
   }
 
   if (path === "/login" || path === "/login/") {
-    if (await currentUser(request, env)) return redirect("/app");
+    if (await currentUser(request, env)) {
+      // Ältere Cookies galten nur für die Hauptdomain: einmal neu ausstellen, damit sie auch auf mountains.… gelten
+      const headers = { location: safeNext(url.searchParams.get("weiter")) };
+      headers["set-cookie"] = sessionCookie(getCookie(request, COOKIE), SESSION_DAYS * 86400, env);
+      return new Response(null, { status: 302, headers });
+    }
   }
 
   return env.ASSETS.fetch(request);
@@ -107,6 +128,11 @@ async function api(request, env, url) {
 
   if (path === "/api/me" && method === "GET") return me(env, user);
 
+  if (path.startsWith("/api/mountains/")) {
+    if (!(await canOpen(env, user, "mountains"))) throw new HttpError(403, "Kein Zugang zu Mountains.");
+    return mountainsApi(request, env, url, user);
+  }
+
   if (path.startsWith("/api/admin/")) {
     if (user.role !== "admin") throw new HttpError(403, "Nur für Admins.");
     return admin(request, env, url, user);
@@ -126,7 +152,7 @@ async function currentUser(request, env) {
   if (token && token.length >= 40) {
     const idHash = await sha256(token);
     const row = await env.DB.prepare(
-      `SELECT u.id, u.name, u.display_name, u.role, s.last_seen, s.id_hash, s.days
+      `SELECT u.id, u.name, u.display_name, u.role, u.avatar, s.last_seen, s.id_hash, s.days
          FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.id_hash = ? AND s.expires_at > ?`
     ).bind(idHash, Date.now()).first();
@@ -151,11 +177,20 @@ async function createSession(env, request, userId, days = SESSION_DAYS) {
     "INSERT INTO sessions (id_hash, user_id, created_at, last_seen, expires_at, device, days) VALUES (?, ?, ?, ?, ?, ?, ?)"
   ).bind(await sha256(token), userId, now, now, now + days * DAY, deviceName(request), days).run();
   // Cookie hält ein Jahr; ob die Anmeldung noch gilt, entscheidet die Datenbank (30 bzw. 365 Tage seit letzter Nutzung)
-  return sessionCookie(token, SESSION_DAYS * 86400);
+  return sessionCookie(token, SESSION_DAYS * 86400, env);
 }
 
-function sessionCookie(value, maxAge) {
-  return `${COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+// Live gilt das Cookie für deiterding-solutions.de UND die Subdomains (mountains.…), lokal nur für den Host.
+function sessionCookie(value, maxAge, env) {
+  return `${COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax${env.DEV ? "" : `; Domain=${HOST}`}`;
+}
+
+// Wohin nach dem Login? Nur eigene Apps, sonst Dashboard.
+function safeNext(v) {
+  if (typeof v !== "string") return "/app";
+  if (/^\/apps\/[\w-]+/.test(v) && !v.includes("//") && !v.includes("\\")) return v;
+  if (v.startsWith(`https://${MT_HOST}/`)) return v;
+  return "/app";
 }
 
 function deviceName(request) {
@@ -218,14 +253,17 @@ async function login(request, env) {
 
   await clearHits(env.DB, userKey);
   const cookie = await createSession(env, request, user.id, days);
-  const next = typeof body.next === "string" && /^\/apps\/[\w-]+/.test(body.next) ? body.next : "/app";
-  return json({ ok: true, next }, 200, { "set-cookie": cookie });
+  return json({ ok: true, next: safeNext(body.next) }, 200, { "set-cookie": cookie });
 }
 
 async function logout(request, env) {
   const token = getCookie(request, COOKIE);
   if (token) await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?").bind(await sha256(token)).run();
-  return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+  // Beide Varianten löschen: mit Domain (neu) und ohne (ältere Cookies)
+  const res = json({ ok: true });
+  res.headers.append("set-cookie", sessionCookie("", 0, env));
+  res.headers.append("set-cookie", `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`);
+  return res;
 }
 
 async function setupRow(request, env, body) {
@@ -308,7 +346,7 @@ async function me(env, user) {
     ? (await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE is_read = 0").first()).n
     : 0;
   return json({
-    user: { name: user.name, displayName: user.display_name, role: user.role },
+    user: { name: user.name, displayName: user.display_name, role: user.role, avatar: user.avatar || null },
     apps: apps.map(({ slug, name, description, icon, url }) => ({ slug, name, description, icon, url })),
     unread,
   });
@@ -372,7 +410,7 @@ async function admin(request, env, url, me) {
 
   if (path === "/overview" && request.method === "GET") {
     const [users, apps, access, messages, sessions, codes] = await Promise.all([
-      DB.prepare(`SELECT id, name, display_name, role, created_at, last_login, totp_secret IS NOT NULL AS ready,
+      DB.prepare(`SELECT id, name, display_name, role, avatar, created_at, last_login, totp_secret IS NOT NULL AS ready,
                          (SELECT MAX(expires_at) FROM setup_tokens t WHERE t.user_id = users.id) AS setup_expires
                     FROM users ORDER BY role = 'admin' DESC, display_name`).all(),
       DB.prepare("SELECT * FROM apps ORDER BY sort, name").all(),
@@ -388,7 +426,8 @@ async function admin(request, env, url, me) {
   }
 
   if (request.method !== "POST") throw new HttpError(404, "Nicht gefunden.");
-  const b = await readJson(request);
+  // Profilbilder brauchen mehr Platz als die übrigen Admin-Aufrufe
+  const b = await readJson(request, url.pathname.endsWith("/users/avatar") ? 130000 : 20000);
   const id = Number(b.id);
 
   switch (path) {
@@ -398,8 +437,10 @@ async function admin(request, env, url, me) {
       if (name.length < 2 || !display) throw new HttpError(400, "Name fehlt (mind. 2 Zeichen, nur a–z, 0–9, . _ -).");
       if (await DB.prepare("SELECT 1 FROM users WHERE name = ?").bind(name).first()) throw new HttpError(409, "Diesen Login-Namen gibt es schon.");
       const role = b.role === "admin" ? "admin" : "user";
-      const r = await DB.prepare("INSERT INTO users (name, display_name, role, created_at) VALUES (?, ?, ?, ?)")
-        .bind(name, display, role, Date.now()).run();
+      // Für die Crew gibt es fertige Avatare (Login-Name = Avatar-Name)
+      const avatar = AVATAR_PRESETS.includes(name) ? `preset:${name}` : null;
+      const r = await DB.prepare("INSERT INTO users (name, display_name, role, created_at, avatar) VALUES (?, ?, ?, ?, ?)")
+        .bind(name, display, role, Date.now(), avatar).run();
       const id = r.meta.last_row_id;
       if (b.method === "app") return json({ ok: true, name, setupUrl: await newSetupLink(env, url, id) });
       return json({ ok: true, name, password: await newLoginPassword(env, id) });
@@ -420,6 +461,15 @@ async function admin(request, env, url, me) {
         DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
       ]);
       return json({ ok: true, setupUrl: await newSetupLink(env, url, id) });
+    }
+    case "/users/avatar": {
+      // Profilbild vergibt nur der Admin: ein fertiger Avatar oder ein kleines, im Browser verkleinertes Bild
+      const a = b.avatar == null || b.avatar === "" ? null : String(b.avatar);
+      const okPreset = a && /^preset:[a-z0-9-]+$/.test(a) && AVATAR_PRESETS.includes(a.slice(7));
+      const okImage = a && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(a) && a.length <= 120000;
+      if (a && !okPreset && !okImage) throw new HttpError(400, "Bild zu groß oder unbekanntes Format.");
+      await DB.prepare("UPDATE users SET avatar = ? WHERE id = ?").bind(a, id).run();
+      return json({ ok: true });
     }
     case "/users/logout": {
       await DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id).run();
@@ -484,7 +534,8 @@ function withSecurityHeaders(res, url) {
   const r = new Response(res.body, res);
   const h = r.headers;
   const path = url.pathname;
-  const isApp = path.startsWith("/apps/");
+  const isMountains = url.hostname === MT_HOST || path.startsWith("/apps/mountains/");
+  const isApp = isMountains || path.startsWith("/apps/");
   const isPrivate = isApp || path.startsWith("/app") || path.startsWith("/api/") || path.startsWith("/einrichten") || path.startsWith("/login");
 
   h.set("X-Content-Type-Options", "nosniff");
@@ -494,9 +545,13 @@ function withSecurityHeaders(res, url) {
   if (url.protocol === "https:") h.set("Strict-Transport-Security", "max-age=31536000");
 
   // Apps dürfen Inline-Skripte nutzen (bequemer zum Basteln), die Hauptseite und der Login nicht.
+  // Mountains lädt Kartenkacheln, Satellitenbilder und Höhendaten von außen (nur im Login-Bereich)
+  const tiles = "https://*.tile.opentopomap.org https://tiles.maps.eox.at https://s3.amazonaws.com";
   h.set(
     "Content-Security-Policy",
-    isApp
+    isMountains
+      ? `default-src 'self'; img-src 'self' data: blob: ${tiles}; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ${tiles}; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`
+      : isApp
       ? "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
       : "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
   );

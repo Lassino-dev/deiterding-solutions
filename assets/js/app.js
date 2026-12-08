@@ -45,7 +45,7 @@
     var greet = h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
     $('hello').textContent = greet + ', ' + first + ' 👋';
     $('who').textContent = res.user.displayName;
-    $('avatar').textContent = first.charAt(0).toUpperCase();
+    setAvatar($('avatar'), res.user.avatar, first);
     $('hello-sub').textContent = res.apps.length
       ? (res.apps.length === 1 ? 'Eine App wartet auf dich.' : res.apps.length + ' Apps warten auf dich.')
       : 'Noch keine Apps freigegeben – das ändert sich bald.';
@@ -56,6 +56,19 @@
       loadAdmin();
     }
   }).catch(fail);
+
+  // ---------- Profilbilder (vergibt nur der Admin) ----------
+  var PRESETS = ['lasse', 'leon', 'levin', 'steinbock', 'adler', 'murmel'];
+  function avatarSrc(a) {
+    if (!a) return '';
+    if (/^preset:[a-z0-9-]+$/.test(a)) return '/assets/avatars/' + a.slice(7) + '.svg';
+    return /^data:image\/(png|jpeg|webp);base64,/.test(a) ? a : '';
+  }
+  function setAvatar(el, a, name) {
+    var src = avatarSrc(a);
+    el.innerHTML = src ? '<img src="' + esc(src) + '" alt="">' : esc(String(name || '?').charAt(0).toUpperCase());
+    el.classList.toggle('has-img', !!src);
+  }
 
   function renderTiles(apps) {
     $('tiles').innerHTML = apps.length ? apps.map(function (a, i) {
@@ -131,8 +144,11 @@
             '<button class="mini mini--danger" data-delpw="' + u.id + '" title="Passwort ungültig machen">✕</button>' +
             '<small>gültig bis ' + date(pw.expires_at) + ', klappt einmal</small></div>'
           : '–';
-        return '<tr><td><strong>' + esc(u.display_name) + '</strong><br>' + esc(u.name) +
-          (u.role === 'admin' ? ' <span class="pill pill--admin">Admin</span>' : '') + '</td>' +
+        var src = avatarSrc(u.avatar);
+        return '<tr><td><div class="person"><button class="person__av" data-avfor="' + u.id + '" title="Profilbild ändern">' +
+          (src ? '<img src="' + esc(src) + '" alt="">' : esc(u.display_name.charAt(0).toUpperCase())) + '</button>' +
+          '<div><strong>' + esc(u.display_name) + '</strong><br>' + esc(u.name) +
+          (u.role === 'admin' ? ' <span class="pill pill--admin">Admin</span>' : '') + '</div></div></td>' +
           '<td>' + status + '</td><td>' + pwCell + '</td><td>' + date(u.last_login) + '</td>' +
           '<td>' + (devices.length ? devices.map(function (d) {
             return esc(d.device) + ' <small style="opacity:.6">(' + (d.days === 30 ? 'Passwort' : 'App') + ', bis ' + date(d.expires_at).split(',')[0] + ')</small>';
@@ -270,6 +286,52 @@
       f.url.value = a.url; f.sort.value = a.sort; f.everyone.checked = !!a.everyone;
       f.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
+  });
+
+  // ---------- Profilbild-Auswahl ----------
+  var avUser = null;
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-avfor]');
+    if (!b || !data) return;
+    avUser = data.users.filter(function (x) { return x.id === +b.getAttribute('data-avfor'); })[0];
+    $('avpick-title').textContent = 'Profilbild für ' + avUser.display_name;
+    $('avpick-grid').innerHTML = PRESETS.map(function (p) {
+      var on = avUser.avatar === 'preset:' + p;
+      return '<button type="button" class="avpick__opt' + (on ? ' is-on' : '') + '" data-av="preset:' + p + '">' +
+        '<img src="/assets/avatars/' + p + '.svg" alt=""><span>' + p.charAt(0).toUpperCase() + p.slice(1) + '</span></button>';
+    }).join('');
+    $('avpick').showModal();
+  });
+  function saveAvatar(value) {
+    api('/api/admin/users/avatar', { id: avUser.id, avatar: value }).then(function () {
+      $('avpick').close();
+      toast('Profilbild gespeichert ✓');
+      if (me && avUser.name === me.user.name) setAvatar($('avatar'), value, avUser.display_name);
+      loadAdmin();
+    }).catch(fail);
+  }
+  $('avpick').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-av]');
+    if (b) saveAvatar(b.getAttribute('data-av'));
+    else if (e.target === $('avpick')) $('avpick').close();
+  });
+  $('avpick-close').addEventListener('click', function () { $('avpick').close(); });
+  // Eigenes Bild: im Browser quadratisch auf 192 px verkleinern, damit es klein bleibt
+  $('avpick-file').addEventListener('change', function () {
+    var file = this.files[0];
+    this.value = '';
+    if (!file) return;
+    var img = new Image();
+    img.onload = function () {
+      var c = document.createElement('canvas'), s = Math.min(img.width, img.height);
+      c.width = c.height = 192;
+      c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 192, 192);
+      saveAvatar(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = function () { toast('⚠️ Das Bild konnte nicht gelesen werden.'); };
+    var reader = new FileReader();
+    reader.onload = function () { img.src = reader.result; };
+    reader.readAsDataURL(file);
   });
 
   document.addEventListener('change', function (e) {

@@ -1,13 +1,13 @@
-{
-  // Deiterding Solutions – One-Pager + Login-Bereich ("Spielwiese") als ein Cloudflare Worker.
-  // Veröffentlichen: npm run deploy
+﻿{
+  // Deiterding Solutions â€“ One-Pager + Login-Bereich ("Spielwiese") als ein Cloudflare Worker.
+  // VerÃ¶ffentlichen: npm run deploy
   "name": "deiterding-solutions",
   "main": "src/worker.js",
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
 
   // Die Dateien liegen direkt im Projektordner. Was nicht ausgeliefert werden darf, steht in .assetsignore.
-  // Der Worker läuft vor JEDER Anfrage: Umleitungen, Login-Prüfung für /app und /apps/*, API, Sicherheits-Header.
+  // Der Worker lÃ¤uft vor JEDER Anfrage: Umleitungen, Login-PrÃ¼fung fÃ¼r /app und /apps/*, API, Sicherheits-Header.
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
@@ -27,6 +27,7 @@
 
   "routes": [
     { "pattern": "deiterding-solutions.de", "custom_domain": true },
-    { "pattern": "www.deiterding-solutions.de", "custom_domain": true }
+    { "pattern": "www.deiterding-solutions.de", "custom_domain": true },
+    { "pattern": "mountains.deiterding-solutions.de", "custom_domain": true }
   ]
 }

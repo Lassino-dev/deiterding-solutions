@@ -1,15 +1,19 @@
-{
+﻿{
   "name": "deiterding-solutions",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --port 8099 --ip 127.0.0.1 --var DEV:1",
-    "deploy": "wrangler deploy",
+    "dev": "node tools/build-mountains.mjs && wrangler dev --port 8099 --ip 127.0.0.1 --var DEV:1",
+    "build:mountains": "node tools/build-mountains.mjs",
+    "deploy": "node tools/build-mountains.mjs && wrangler deploy",
     "db:migrate": "wrangler d1 migrations apply deiterding-db --remote",
     "db:migrate:local": "wrangler d1 migrations apply deiterding-db --local"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
+    "leaflet": "1.9",
     "qrcode-generator": "^2.0.4",
+    "three": "^0.187.0",
     "wrangler": "^4"
   }
 }
